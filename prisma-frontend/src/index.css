@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: 'IvyPresto Custom';
+  src: url('./assets/fonts/IvyPresto.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+
+@theme {
+  --color-hotel-bg: #FFFFF7;
+  --color-hotel-gold: #D9B04A;
+  --color-hotel-orange: #F9A326; 
+  --color-hotel-footer: #0a2e1f;
+  
+  --font-inter: "Inter", sans-serif;
+  --font-ivy: "IvyPresto Custom", "Georgia", serif;
+}
+
+body {
+  background-color: var(--color-hotel-bg);
+  font-family: var(--font-inter);
+}
