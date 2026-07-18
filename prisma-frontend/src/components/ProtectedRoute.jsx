@@ -1,30 +1,31 @@
 import React from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, useLocation, Outlet } from 'react-router-dom';
 
 const ProtectedRoute = ({ allowedRoles }) => {
-  const token = localStorage.getItem('auth_token');
-  const userDataString = localStorage.getItem('user_data');
-  const user = userDataString ? JSON.parse(userDataString) : null;
-
-  // Skenario 1: Jika belum login sama sekali, lempar ke halaman Login
-  if (!token || !user) {
-    return <Navigate to="/login" replace />;
+  const location = useLocation();
+  const token = localStorage.getItem('token'); // Sesuaikan jika Anda pakai 'auth_token'
+  
+  // Gunakan try-catch untuk menghindari error JSON.parse jika data kosong/rusak
+  let userData = null;
+  try {
+    userData = JSON.parse(localStorage.getItem('user_data'));
+  } catch (e) {
+    console.error("Gagal membaca data user dari storage");
   }
 
-  // Skenario 2: Jika sudah login, TAPI rolenya tidak diizinkan mengakses URL ini
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
-    // Arahkan kembali ke dashboard masing-masing sesuai rolenya
-    if (user.role === 'admin') return <Navigate to="/admin" replace />;
-    if (user.role === 'owner') return <Navigate to="/owner" replace />;
-    if (user.role === 'accounting') return <Navigate to="/accountant" replace />;
-    if (user.role === 'housekeeping') return <Navigate to="/housekeeping" replace />;
-    
-    
-    // Jika rolenya guest/tamu, kembalikan ke beranda
-    return <Navigate to="/unauthorized" replace />;
+  const userRole = userData?.role?.toLowerCase().trim();
+
+  // 1. Jika belum login, lempar ke halaman login
+  if (!token || !userData) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Skenario 3: Jika login valid dan role sesuai, silakan masuk ke halaman yang dituju (Outlet)
+  // 2. Jika role tidak sesuai, lempar ke unauthorized atau home
+  if (allowedRoles && !allowedRoles.includes(userRole)) {
+    return <Navigate to="/" replace />;
+  }
+
+  // 3. INI KUNCI UTAMANYA: Gunakan <Outlet /> agar halaman di dalamnya (seperti AdminLayout) bisa dirender
   return <Outlet />;
 };
 

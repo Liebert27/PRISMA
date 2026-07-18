@@ -3,28 +3,30 @@ import { BrowserRouter, Routes, Route, Outlet, useLocation } from 'react-router-
 
 // Import Komponen Keamanan
 import ProtectedRoute from './components/ProtectedRoute';
+import Unauthorized from './pages/Unauthorized';
 
 // Import Layouts
-import Navbar from './layout/Navbar';
-import Footer from './layout/Footer';
+import Navbar from './layout/navbar';
+import Footer from './layout/footer';
 import AdminLayout from './layout/AdminLayout';
 import AccountantLayout from './layout/AccountantLayout';
 import HousekeepingLayout from './layout/HousekeepingLayout';
 import OwnerLayout from './layout/OwnerLayout';
+import DevCreateUser from './pages/admin/DevCreateUser';
+import AvailableRooms from './pages/tamu-hotel/AvailableRooms';
+import GuestHistory from './pages/tamu-hotel/GuestHistory';
 
 // Lazy Load Pages (Publik & Tamu)
-const Home = lazy(() => import('./pages/tamu-hotel/Home'));
+const Home = lazy(() => import('./pages/tamu-hotel/home'));
 const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
 const Rooms = lazy(() => import('./pages/tamu-hotel/Rooms'));
 const RoomDetail = lazy(() => import('./pages/tamu-hotel/RoomDetail'));
 const Checkout = lazy(() => import('./pages/tamu-hotel/Checkout'));
-const History = lazy(() => import('./pages/tamu-hotel/History'));
 const Terms = lazy(() => import('./pages/tamu-hotel/Terms'));
 const Facilities = lazy(() => import('./pages/tamu-hotel/Facilities'));
 const Meeting = lazy(() => import('./pages/tamu-hotel/Meeting'));
 const Promotion = lazy(() => import('./pages/tamu-hotel/Promotion'));
-const Unauthorized = lazy(() => import('./pages/Unauthorized'));
 
 // Lazy Load Profil
 const GuestProfile = lazy(() => import('./pages/tamu-hotel/GuestProfile'));
@@ -41,7 +43,7 @@ const BukuKas = lazy(() => import('./pages/accountant/BukuKas'));
 const ManajemenRefund = lazy(() => import('./pages/accountant/ManajemenRefund'));
 
 // Lazy Load Pages (Housekeeping)
-const HousekeepingDashboard = lazy(() => import('./pages/housekeeping/HousekeepingDashboard'));
+const HousekeepingDashboard = lazy(() => import('./pages/Housekeeping/HousekeepingDashboard'));
 
 // Lazy Load Pages (Owner)
 const OwnerDashboard = lazy(() => import('./pages/owner/OwnerDashboard'));
@@ -75,6 +77,7 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/dev-user" element={<DevCreateUser />} />
         
         {/* =========================================
             1. RUTE PUBLIK (Bisa diakses tanpa login)
@@ -84,27 +87,29 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/rooms" element={<Rooms />} />
-          <Route path="/rooms/:id" element={<RoomDetail />} />    
+          <Route path="/search-rooms" element={<AvailableRooms />} />
+          <Route path="/rooms/:id" element={<RoomDetail />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/facilities" element={<Facilities />} />
           <Route path="/meeting" element={<Meeting />} />
           <Route path="/promotion" element={<Promotion />} />
+          <Route path="/unauthorized" element={<Unauthorized />} />
           
           {/* =========================================
               2. RUTE TAMU (Harus Login sebagai Guest)
               ========================================= */}
           <Route element={<ProtectedRoute allowedRoles={['guest']} />}>
             <Route path="/checkout" element={<Checkout />} /> 
-            <Route path="/history" element={<History />} />
+            <Route path="/history" element={<GuestHistory />} />
             <Route path="/guest/profile" element={<GuestProfile />} />
             <Route path="/guest/reservations" element={<History />} /> {/* Arahkan ke history */}
           </Route>
         </Route>
 
         {/* =========================================
-            3. RUTE ADMIN (Harus Login sebagai Admin)
+            3. RUTE ADMIN (Harus Login sebagai Admin/Owner)
             ========================================= */}
-        <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+        <Route element={<ProtectedRoute allowedRoles={['admin', 'owner']} />}>
           <Route element={<AdminLayout />}>
             <Route path="/admin" element={<Suspense fallback={<PageLoader />}><AdminDashboard /></Suspense>} />
             <Route path="/admin/reservasi" element={<Suspense fallback={<PageLoader />}><ReservationManagement /></Suspense>} />
@@ -114,9 +119,9 @@ function App() {
         </Route>
 
         {/* =========================================
-            4. RUTE AKUNTAN (Harus Login sbg Accountant)
+            4. RUTE ACCOUNTING (Harus Login sbg Accounting/Owner)
             ========================================= */}
-        <Route element={<ProtectedRoute allowedRoles={['accounting']} />}>
+        <Route element={<ProtectedRoute allowedRoles={['accounting', 'owner']} />}>
           <Route element={<AccountantLayout />}>
             <Route path="/accountant" element={<Suspense fallback={<PageLoader />}><AccountingDashboard /></Suspense>} />
             <Route path="/accountant/pembukuan" element={<Suspense fallback={<PageLoader />}><BukuKas /></Suspense>} />
@@ -127,7 +132,7 @@ function App() {
         {/* =========================================
             5. RUTE HOUSEKEEPING (Harus Login)
             ========================================= */}
-        <Route element={<ProtectedRoute allowedRoles={['housekeeping']} />}>
+        <Route element={<ProtectedRoute allowedRoles={['housekeeping', 'admin', 'owner']} />}>
           <Route element={<HousekeepingLayout />}>
             <Route path="/housekeeping" element={<Suspense fallback={<PageLoader />}><HousekeepingDashboard /></Suspense>} />
           </Route>
@@ -143,8 +148,7 @@ function App() {
             <Route path="/owner/laporan" element={<Suspense fallback={<PageLoader />}><LaporanHotel /></Suspense>} />
           </Route>
         </Route>
-        
-      <Route path="/unauthorized" element={<Unauthorized />} />
+
       </Routes>
     </BrowserRouter>
   );

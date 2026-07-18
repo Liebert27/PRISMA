@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
-import { FiMenu, FiUser, FiX, FiLogOut, FiClock, FiChevronDown } from 'react-icons/fi';
+import { FiMenu, FiUser, FiX, FiLogOut, FiClock, FiChevronDown, FiLayout } from 'react-icons/fi';
 
 const Navbar = () => {
   const navigate = useNavigate();
@@ -52,10 +52,22 @@ const Navbar = () => {
 
   // Fungsi Logout
   const handleLogout = () => {
-    localStorage.removeItem('auth_token');
+    localStorage.removeItem('token'); // Sesuaikan dengan key yang Anda gunakan saat login
     localStorage.removeItem('user_data');
     setUser(null);
     navigate('/login');
+  };
+
+  // Fungsi untuk menentukan Link Dashboard berdasarkan Role staf
+  const getDashboardLink = () => {
+    if (!user) return '/';
+    switch (user.role) {
+      case 'admin': return '/admin';
+      case 'owner': return '/owner';
+      case 'accounting': return '/accountant';
+      case 'housekeeping': return '/housekeeping';
+      default: return null; // Tamu tidak punya link dashboard staf
+    }
   };
 
   const navItems = [
@@ -65,6 +77,8 @@ const Navbar = () => {
     { name: 'Meeting', path: '/meeting' },
     { name: 'Promotion', path: '/promotion' },
   ];
+
+  const staffDashboardLink = getDashboardLink();
 
   return (
     <nav 
@@ -122,7 +136,19 @@ const Navbar = () => {
           
           {user ? (
             /* Tampilan jika SUDAH login (Desktop) */
-            <div className="relative hidden md:block" ref={dropdownRef}>
+            <div className="relative hidden md:flex items-center gap-4" ref={dropdownRef}>
+              
+              {/* TOMBOL DASHBOARD KHUSUS STAF */}
+              {staffDashboardLink && (
+                <Link 
+                  to={staffDashboardLink}
+                  className="flex items-center gap-2 bg-[#0a2e1f] hover:bg-[#061d13] text-white px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all shadow-md"
+                >
+                  <FiLayout className="text-[#c9a255]" /> Dashboard
+                </Link>
+              )}
+
+              {/* Tombol Dropdown Profil */}
               <button 
                 onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                 className="flex items-center gap-2 text-sm font-bold text-[#0a2e1f] hover:text-[#c9a255] transition-colors focus:outline-none"
@@ -136,18 +162,23 @@ const Navbar = () => {
 
               {/* Dropdown Menu User */}
               {isDropdownOpen && (
-                <div className="absolute right-0 mt-4 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden animate-[slideUp_0.2s_ease-out]">
+                <div className="absolute right-0 top-full mt-4 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden animate-[slideUp_0.2s_ease-out]">
                   <div className="p-4 border-b border-gray-50 bg-gray-50/50">
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-0.5">Poin Reward</p>
-                    <p className="text-lg font-black text-[#0a2e1f]">{user.points || 0} <span className="text-sm font-medium text-gray-500">Pts</span></p>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-0.5">Role</p>
+                    <p className="text-sm font-black text-[#0a2e1f] uppercase">{user.role || 'Guest'}</p>
                   </div>
                   <div className="p-2 flex flex-col gap-1">
-                    <Link to="/guest/profile" className="flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-gray-600 hover:text-[#c9a255] hover:bg-amber-50 rounded-xl transition-colors">
-                      <FiUser /> Profil Saya
-                    </Link>
-                    <Link to="/guest/reservations" className="flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-gray-600 hover:text-[#c9a255] hover:bg-amber-50 rounded-xl transition-colors">
-                      <FiClock /> Riwayat Reservasi
-                    </Link>
+                    {/* Sembunyikan Profil dan Riwayat jika dia adalah staf */}
+                    {!staffDashboardLink && (
+                      <>
+                        <Link to="/guest/profile" className="flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-gray-600 hover:text-[#c9a255] hover:bg-amber-50 rounded-xl transition-colors">
+                          <FiUser /> Profil Saya
+                        </Link>
+                        <Link to="/history" className="flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-gray-600 hover:text-[#c9a255] hover:bg-amber-50 rounded-xl transition-colors">
+                          <FiClock /> Riwayat Reservasi
+                        </Link>
+                      </>
+                    )}
                   </div>
                   <div className="p-2 border-t border-gray-50">
                     <button 
@@ -204,13 +235,30 @@ const Navbar = () => {
                   </div>
                   <div>
                     <p className="font-bold text-[#0a2e1f] text-sm">{user.name}</p>
-                    <p className="text-[10px] text-[#c9a255] font-bold uppercase tracking-widest">{user.tier || 'Member'}</p>
+                    <p className="text-[10px] text-[#c9a255] font-bold uppercase tracking-widest">{user.role || 'Guest'}</p>
                   </div>
                 </div>
-                <Link to="/guest/profile" className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold text-gray-600 hover:text-[#c9a255] hover:bg-gray-50">
-                  <FiUser /> Profil Saya
-                </Link>
-                <button onClick={handleLogout} className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold text-rose-500 hover:bg-rose-50 w-full text-left">
+
+                {/* Tombol Dashboard Mobile untuk Staf */}
+                {staffDashboardLink && (
+                  <Link to={staffDashboardLink} className="flex items-center gap-3 px-4 py-3 mb-2 rounded-xl text-sm font-bold bg-[#0a2e1f] text-[#c9a255]">
+                    <FiLayout /> Dashboard {user.role}
+                  </Link>
+                )}
+
+                {/* Sembunyikan Profil jika dia adalah staf */}
+                {!staffDashboardLink && (
+                  <>
+                    <Link to="/guest/profile" className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold text-gray-600 hover:text-[#c9a255] hover:bg-gray-50">
+                      <FiUser /> Profil Saya
+                    </Link>
+                    <Link to="/history" className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold text-gray-600 hover:text-[#c9a255] hover:bg-gray-50">
+                      <FiClock /> Riwayat Reservasi
+                    </Link>
+                  </>
+                )}
+
+                <button onClick={handleLogout} className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold text-rose-500 hover:bg-rose-50 w-full text-left mt-2">
                   <FiLogOut /> Keluar
                 </button>
               </div>

@@ -9,66 +9,147 @@ use Illuminate\Support\Facades\Storage;
 
 class RoomController extends Controller
 {
-    // Mengambil semua data kamar
-    public function index()
+    /**
+     * Menampilkan daftar kamar (Dapat difilter berdasarkan status)
+     */
+    public function index(Request $request)
     {
-        $rooms = Room::all()->map(function($room) {
-            // Mengubah path gambar menjadi URL penuh agar bisa diakses React
-            if ($room->image) {
-                $room->image = url(Storage::url($room->image));
-            }
-            return $room;
-        });
+        $query = Room::query();
 
-        return response()->json($rooms, 200);
-    }
-
-    // Menambah kamar baru (Termasuk upload gambar)
-    public function store(Request $request)
-    {
-        $request->validate([
-            'code' => 'required|string|unique:rooms',
-            'name' => 'required|string',
-            'type' => 'required|string',
-            'price' => 'required|numeric',
-            'total' => 'required|numeric',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048'
-        ]);
-
-        $imagePath = null;
-        if ($request->hasFile('image')) {
-            $imagePath = $request->file('image')->store('rooms', 'public');
+        // Filter berdasarkan status jika ada permintaan dari frontend
+        if ($request->has('status')) {
+            $query->where('status', $request->status);
         }
 
-        $room = Room::create([
-            'code' => $request->code,
-            'name' => $request->name,
-            'type' => $request->type,
-            'price' => $request->price,
-            'total' => $request->total,
-            'available' => $request->total, // Awalnya ketersediaan sama dengan total unit
-            'image' => $imagePath,
-            'status' => 'Active'
-        ]);
+        // PERBAIKAN: Ubah 'room_number' menjadi 'created_at' atau 'name'
+        $rooms = $query->orderBy('created_at', 'desc')->get();
 
-        return response()->json(['message' => 'Kamar berhasil ditambahkan', 'data' => $room], 21);
+        return response()->json([
+            'success' => true,
+            'data' => $rooms
+        ], 200);
     }
 
-    // Memperbarui harga atau data kamar
+    /**
+     * Menyimpan data kamar baru (Fitur Admin / Room Management)
+     */
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+        'room_number' => 'required|string|unique:rooms,room_number',
+        'name' => 'required|string|max:100',
+        'type' => 'required|string|max:50',
+        'price' => 'required|numeric|min:0', // Ini dari 'rate'
+        'size' => 'nullable|string|max:50',
+        'capacity' => 'nullable|string|max:100',
+        'bed_type' => 'nullable|string|max:100',
+        'description' => 'nullable|string',
+        'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048'
+         ]);
+
+        // Proses unggah file gambar jika ada
+        if ($request->hasFile('image')) {
+            $path = $request->file('image')->store('rooms', 'public');
+            $validated['image'] = $path;
+        }
+
+        $room = Room::create($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kamar berhasil ditambahkan',
+            'data' => $room
+        ], 201);
+    }
+
+    /**
+     * Menampilkan detail spesifik sebuah kamar
+     */
+    public function show($id)
+    {
+        $room = Room::find($id);
+
+        if (!$room) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kamar tidak ditemukan'
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $room
+        ], 200);
+    }
+
+    /**
+     * Memperbarui data kamar atau status operasional
+     */
     public function update(Request $request, $id)
     {
-        $room = Room::findOrFail($id);
+        $room = Room::find($id);
 
-        $request->validate([
-            'price' => 'required|numeric',
-            'status' => 'required|string'
-        ]);
+        if (!$room) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kamar tidak ditemukan'
+            ], 404);
+        }
 
-        $room->update([
-            'price' => $request->price,
-            'status' => $request->status
-        ]);
+                    $validated = $request->validate([
+                'name' => 'required|string|max:100',
+                'type' => 'required|string|max:50',
+                'price' => 'required|numeric|min:0', // Ini dari 'rate'
+                'total_units' => 'required|integer|min:1', // Ini dari 'total'
+                'size' => 'nullable|string|max:50',
+                'capacity' => 'nullable|string|max:100',
+                'bed_type' => 'nullable|string|max:100',
+                'description' => 'nullable|string',
+                'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048'
+            ]);
 
-        return response()->json(['message' => 'Data kamar berhasil diperbarui', 'data' => $room], 200);
+        // Proses update gambar baru dan hapus gambar lama jika ada penggantian
+        if ($request->hasFile('image')) {
+            if ($room->image) {
+                Storage::disk('public')->delete($room->image);
+            }
+            $path = $request->file('image')->store('rooms', 'public');
+            $validated['image'] = $path;
+        }
+
+        $room->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data kamar berhasil diperbarui',
+            'data' => $room
+        ], 200);
+    }
+
+    /**
+     * Menghapus data kamar dari sistem
+     */
+    public function destroy($id)
+    {
+        $room = Room::find($id);
+
+        if (!$room) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kamar tidak ditemukan'
+            ], 404);
+        }
+
+        // Hapus file berkas gambar dari storage sebelum menghapus record database
+        if ($room->image) {
+            Storage::disk('public')->delete($room->image);
+        }
+
+        $room->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kamar berhasil dihapus'
+        ], 200);
     }
 }

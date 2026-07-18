@@ -1,13 +1,24 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { FiHome, FiDatabase, FiUsers, FiSettings, FiLogOut, FiBell } from 'react-icons/fi';
 
 const AdminLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  
+  const [user, setUser] = useState({ name: 'Admin', role: 'admin' });
+
+  // Ambil data user saat komponen dimuat
+  useEffect(() => {
+    const storedUser = localStorage.getItem('user_data');
+    if (storedUser) {
+      setUser(JSON.parse(storedUser));
+    }
+  }, []);
 
   const handleLogout = () => {
-    // Tambahkan logika logout (clear token/storage) di sini nanti
+    localStorage.removeItem('token');
+    localStorage.removeItem('user_data');
     navigate('/login');
   };
 
@@ -19,7 +30,7 @@ const AdminLayout = () => {
   ];
 
   return (
-    <div className="flex h-screen bg-[#F8F5F0] font-inter selection:bg-blue-500 selection:text-white overflow-hidden">
+    <div className="flex h-screen bg-[#F8F5F0] font-inter selection:bg-[#c9a255] selection:text-white overflow-hidden">
       
       {/* SIDEBAR */}
       <aside className="w-64 bg-[#0a2e1f] text-white flex flex-col shadow-2xl relative z-20">
@@ -34,11 +45,11 @@ const AdminLayout = () => {
         </div>
 
         <div className="p-6 border-b border-white/10 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center border border-white/20">
-            <FiUsers className="text-white/70" />
+          <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center border border-white/20 font-bold uppercase">
+            {user.name.charAt(0)}
           </div>
-          <div>
-            <p className="text-sm font-bold">Alexander Pierce</p>
+          <div className="overflow-hidden">
+            <p className="text-sm font-bold truncate">{user.name}</p>
             <p className="text-xs text-emerald-400 flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Online
             </p>
@@ -56,7 +67,7 @@ const AdminLayout = () => {
                 to={item.path}
                 className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm font-medium ${
                   isActive 
-                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30' 
+                    ? 'bg-[#c9a255] text-white shadow-lg shadow-[#c9a255]/30' 
                     : 'text-white/60 hover:bg-white/10 hover:text-white'
                 }`}
               >

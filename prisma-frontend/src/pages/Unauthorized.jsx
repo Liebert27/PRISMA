@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FiShieldAlert, FiArrowLeft } from 'react-icons/fi';
+import { FiShield , FiArrowLeft } from 'react-icons/fi';
 
 const Unauthorized = () => {
   const navigate = useNavigate();
@@ -10,7 +10,7 @@ const Unauthorized = () => {
       <div className="w-full max-w-[440px] bg-white border border-gray-100 p-8 md:p-10 rounded-[2rem] shadow-sm flex flex-col items-center">
         
         <div className="w-16 h-16 bg-rose-50 text-rose-500 rounded-2xl flex items-center justify-center text-3xl mb-6 shadow-sm">
-          <FiShieldAlert />
+          <FiShield  />
         </div>
 
         <h1 className="text-2xl font-black text-[#0a2e1f] font-ivy tracking-tight mb-2">Akses Ditolak</h1>

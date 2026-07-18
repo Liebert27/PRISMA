@@ -1,177 +1,300 @@
-import React, { useState } from 'react';
-import { FiSearch, FiFilter, FiEye, FiCalendar, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { 
+  FiPlus, FiSearch, FiCheckCircle, FiClock, 
+  FiMapPin, FiX, FiUser, FiCalendar, FiCreditCard 
+} from 'react-icons/fi';
+import api from '../../api/axios';
 
 const ReservationManagement = () => {
-  // State untuk Filter dan Pencarian
+  const [reservations, setReservations] = useState([]);
+  const [rooms, setRooms] = useState([]); // Untuk form Walk-in
+  const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
 
-  // Dummy Data Reservasi (Menampilkan hasil otomatisasi sistem)
-  const reservations = [
-    { id: 'INV-20260616-001', guest: 'Ahmad Faisal', room: 'Junior Suite', checkIn: '16 Jun 2026', checkOut: '18 Jun 2026', total: 6400000, status: 'Menunggu Check-in', payment: 'Lunas' },
-    { id: 'INV-20260616-002', guest: 'Budi Santoso', room: 'Superior Room', checkIn: '16 Jun 2026', checkOut: '17 Jun 2026', total: 650000, status: 'Dibatalkan (Auto)', payment: 'Menunggu Refund' },
-    { id: 'INV-20260614-089', guest: 'Siti Nurhaliza', room: 'Deluxe Room', checkIn: '14 Jun 2026', checkOut: '17 Jun 2026', total: 2550000, status: 'In-House (Checked-in)', payment: 'Lunas' },
-    { id: 'INV-20260610-112', guest: 'Rina Melati', room: 'Deluxe Room', checkIn: '20 Jun 2026', checkOut: '22 Jun 2026', total: 1700000, status: 'Rescheduled (Auto)', payment: 'Lunas' },
-    { id: 'INV-20260612-045', guest: 'Hendra Wijaya', room: 'Superior Room', checkIn: '12 Jun 2026', checkOut: '14 Jun 2026', total: 1300000, status: 'Selesai (Checked-out)', payment: 'Lunas' },
-    { id: 'INV-20260618-033', guest: 'Keluarga Bpk. Ilham', room: 'Junior Suite', checkIn: '18 Jun 2026', checkOut: '20 Jun 2026', total: 6400000, status: 'Menunggu Check-in', payment: 'Belum Lunas' },
-  ];
-
-  // Konfigurasi Warna Badge Status
-  const getStatusBadge = (status) => {
-    switch(status) {
-      case 'Menunggu Check-in': return 'bg-blue-50 text-blue-700 border-blue-200';
-      case 'In-House (Checked-in)': return 'bg-purple-50 text-purple-700 border-purple-200';
-      case 'Selesai (Checked-out)': return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-      case 'Dibatalkan (Auto)': return 'bg-rose-50 text-rose-700 border-rose-200';
-      case 'Rescheduled (Auto)': return 'bg-amber-50 text-amber-700 border-amber-200';
-      default: return 'bg-gray-50 text-gray-700 border-gray-200';
-    }
-  };
-
-  const getPaymentBadge = (payment) => {
-    switch(payment) {
-      case 'Lunas': return 'text-emerald-600 bg-emerald-50';
-      case 'Belum Lunas': return 'text-rose-600 bg-rose-50';
-      case 'Menunggu Refund': return 'text-amber-600 bg-amber-50';
-      default: return 'text-gray-600 bg-gray-50';
-    }
-  };
-
-  const formatRp = (angka) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(angka);
-
-  // Filter Data
-  const filteredData = reservations.filter(res => {
-    const matchSearch = res.guest.toLowerCase().includes(searchTerm.toLowerCase()) || res.id.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchStatus = statusFilter === 'All' || res.status.includes(statusFilter);
-    return matchSearch && matchStatus;
+  // State Modal Walk-in
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [newRes, setNewRes] = useState({
+    guest_name: '',
+    guest_phone: '',
+    room_id: '',
+    check_in_date: '',
+    check_out_date: ''
   });
+
+  const fetchData = async () => {
+    try {
+      setIsLoading(true);
+      // Ambil data reservasi
+      const resData = await api.get('/reservations');
+      if (resData.data && resData.data.success) {
+        setReservations(resData.data.data.sort((a, b) => b.id - a.id)); // Urutkan terbaru
+      } else if (Array.isArray(resData.data)) {
+        setReservations(resData.data.sort((a, b) => b.id - a.id));
+      }
+
+      // Ambil data kamar (untuk modal walk-in)
+      const roomData = await api.get('/rooms');
+      if (roomData.data && roomData.data.success) {
+        setRooms(roomData.data.data);
+      } else if (Array.isArray(roomData.data)) {
+        setRooms(roomData.data);
+      }
+    } catch (error) {
+      console.error("Gagal mengambil data:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const formatRp = (angka) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(angka || 0);
+  
+  const formatDateIndo = (dateString) => {
+    if (!dateString) return '-';
+    return new Date(dateString).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+
+  const getStatusBadge = (status) => {
+    switch (status) {
+      case 'Confirmed': return <span className="bg-emerald-50 text-emerald-600 border border-emerald-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiCheckCircle /> Confirmed</span>;
+      case 'Pending': return <span className="bg-amber-50 text-amber-600 border border-amber-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiClock /> Pending</span>;
+      case 'Checked-in': return <span className="bg-blue-50 text-blue-600 border border-blue-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiMapPin /> In-House</span>;
+      case 'Completed': return <span className="bg-gray-100 text-gray-600 border border-gray-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiCheckCircle /> Selesai</span>;
+      default: return <span className="bg-gray-100 text-gray-600 px-2 py-1 rounded text-[10px] font-bold">{status}</span>;
+    }
+  };
+
+  // Filter Logika
+  const filteredReservations = reservations.filter(res => {
+    const matchStatus = statusFilter === 'All' || res.status === statusFilter;
+    const matchSearch = (res.guest_name || res.user?.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
+                        `INV-${res.id}`.toLowerCase().includes(searchTerm.toLowerCase());
+    return matchStatus && matchSearch;
+  });
+
+  // Handler Submit Form Walk-in
+  const handleWalkInSubmit = async (e) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+
+    // Cari harga kamar terpilih untuk kalkulasi
+    const selectedRoom = rooms.find(r => r.id === parseInt(newRes.room_id));
+    let totalPrice = 0;
+    if (selectedRoom && newRes.check_in_date && newRes.check_out_date) {
+      const start = new Date(newRes.check_in_date);
+      const end = new Date(newRes.check_out_date);
+      const diffDays = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) || 1;
+      totalPrice = selectedRoom.price * diffDays;
+    }
+
+    const payload = {
+      // Untuk walk-in, user_id bisa null atau pakai ID khusus admin (tergantung backend)
+      user_id: JSON.parse(localStorage.getItem('user_data'))?.id || 1, 
+      room_id: newRes.room_id,
+      check_in_date: newRes.check_in_date,
+      check_out_date: newRes.check_out_date,
+      total_price: totalPrice,
+      status: 'Confirmed', // Walk-in otomatis confirmed
+      guest_name: newRes.guest_name,
+      guest_phone: newRes.guest_phone,
+      notes: 'Reservasi Offline (Walk-in)'
+    };
+
+    try {
+      await api.post('/reservations', payload);
+      alert("Reservasi Offline berhasil ditambahkan!");
+      setIsModalOpen(false);
+      setNewRes({ guest_name: '', guest_phone: '', room_id: '', check_in_date: '', check_out_date: '' });
+      fetchData(); // Refresh data tabel
+    } catch (error) {
+      console.error(error);
+      alert(error.response?.data?.message || "Gagal memproses reservasi.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <div className="pb-12">
-      <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+      
+      {/* HEADER */}
+      <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-gray-800 tracking-tight">Master Data Reservasi</h1>
-          <p className="text-sm text-gray-500 mt-1">Pantau seluruh riwayat pemesanan kamar hotel (Read-Only).</p>
+          <h1 className="text-2xl font-black text-gray-800 tracking-tight">Manajemen Reservasi</h1>
+          <p className="text-sm text-gray-500 mt-1">Pantau pesanan masuk dan kelola tamu walk-in (offline).</p>
         </div>
+        <button 
+          onClick={() => setIsModalOpen(true)}
+          className="bg-[#0a2e1f] hover:bg-[#061d13] text-white px-5 py-3 rounded-xl text-sm font-bold shadow-lg shadow-[#0a2e1f]/30 flex items-center justify-center gap-2 transition-all active:scale-95"
+        >
+          <FiPlus className="text-[#c9a255] text-lg" /> Tambah Reservasi (Walk-in)
+        </button>
       </div>
 
-      {/* --- WIDGET PENCARIAN & FILTER --- */}
-      <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 mb-6 flex flex-col md:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full md:w-96">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <FiSearch className="text-gray-400" />
-          </div>
+      {/* FILTER & SEARCH */}
+      <div className="bg-white p-4 rounded-[1.5rem] shadow-sm border border-gray-100 mb-6 flex flex-col md:flex-row gap-4 justify-between items-center">
+        <div className="flex gap-2 overflow-x-auto w-full md:w-auto scrollbar-hide">
+          {['All', 'Confirmed', 'Checked-in', 'Completed'].map((status) => (
+            <button
+              key={status}
+              onClick={() => setStatusFilter(status)}
+              className={`px-4 py-2 rounded-lg whitespace-nowrap text-xs font-bold transition-all ${
+                statusFilter === status 
+                  ? 'bg-[#c9a255]/10 text-[#c9a255]' 
+                  : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
+              }`}
+            >
+              {status === 'All' ? 'Semua Status' : status}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full md:w-64 shrink-0">
+          <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
           <input 
             type="text" 
-            placeholder="Cari Nama Tamu atau ID Booking..."
+            placeholder="Cari nama atau INV..." 
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 pl-10 pr-4 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all"
+            className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#c9a255] transition-colors"
           />
-        </div>
-
-        <div className="flex w-full md:w-auto gap-3">
-          <div className="relative flex-1 md:flex-none">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <FiFilter className="text-gray-400" />
-            </div>
-            <select 
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full bg-white border border-gray-200 rounded-xl py-2.5 pl-10 pr-8 text-sm text-gray-700 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 appearance-none cursor-pointer"
-            >
-              <option value="All">Semua Status</option>
-              <option value="Menunggu Check-in">Menunggu Check-in</option>
-              <option value="In-House">In-House (Sedang Menginap)</option>
-              <option value="Selesai">Selesai (Checked-out)</option>
-              <option value="Dibatalkan">Dibatalkan</option>
-              <option value="Rescheduled">Rescheduled</option>
-            </select>
-          </div>
-          <button className="bg-white border border-gray-200 text-gray-600 px-4 py-2.5 rounded-xl hover:bg-gray-50 transition-colors flex items-center gap-2 text-sm font-bold">
-            <FiCalendar /> Filter Tanggal
-          </button>
         </div>
       </div>
 
-      {/* --- TABEL DATA --- */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+      {/* TABEL DATA */}
+      <div className="bg-white rounded-[1.5rem] shadow-sm border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse whitespace-nowrap">
+          <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-gray-50/80 border-b border-gray-100 text-[11px] uppercase tracking-widest text-gray-500 font-bold">
-                <th className="px-6 py-4">ID & Tamu</th>
-                <th className="px-6 py-4">Kamar</th>
-                <th className="px-6 py-4">Jadwal Menginap</th>
-                <th className="px-6 py-4">Status Pemesanan</th>
-                <th className="px-6 py-4 text-right">Pembayaran</th>
-                <th className="px-6 py-4 text-center">Aksi</th>
+              <tr className="bg-gray-50 border-b border-gray-100">
+                <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">ID Pesanan</th>
+                <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Tamu</th>
+                <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Kamar</th>
+                <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Tanggal (In - Out)</th>
+                <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Total Harga</th>
+                <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Status</th>
               </tr>
             </thead>
-            <tbody className="text-sm text-gray-700 divide-y divide-gray-50">
-              {filteredData.map((res, index) => (
-                <tr key={index} className="hover:bg-blue-50/30 transition-colors group">
-                  <td className="px-6 py-4">
-                    <div className="font-bold text-gray-800 text-sm mb-0.5">{res.guest}</div>
-                    <div className="text-xs text-gray-400 font-mono">{res.id}</div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className="bg-gray-100 px-2.5 py-1 rounded-md font-medium text-gray-600 text-xs">
-                      {res.room}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="text-gray-800 font-medium text-xs mb-0.5"><span className="text-gray-400">In:</span> {res.checkIn}</div>
-                    <div className="text-gray-800 font-medium text-xs"><span className="text-gray-400">Out:</span> {res.checkOut}</div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`px-3 py-1.5 rounded-full text-[11px] font-bold border ${getStatusBadge(res.status)} inline-flex items-center gap-1.5`}>
-                      {res.status.includes('Auto') && <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70 animate-pulse"></span>}
-                      {res.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <div className="font-bold text-gray-800 mb-1">{formatRp(res.total)}</div>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${getPaymentBadge(res.payment)}`}>
-                      {res.payment}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-center">
-                    <button 
-                      className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-600 hover:text-white rounded-lg transition-colors mx-auto inline-flex items-center justify-center"
-                      title="Lihat Detail Transaksi"
-                    >
-                      <FiEye className="text-base" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-
-              {filteredData.length === 0 && (
+            <tbody>
+              {isLoading ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-12 text-center text-gray-500">
-                    Tidak ada data reservasi yang ditemukan.
+                  <td colSpan="6" className="text-center py-12">
+                    <div className="w-8 h-8 border-4 border-[#c9a255] border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+                    <p className="text-gray-500 text-sm">Memuat data reservasi...</p>
                   </td>
                 </tr>
+              ) : filteredReservations.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="text-center py-12 text-gray-500 text-sm">
+                    Tidak ada data reservasi yang sesuai.
+                  </td>
+                </tr>
+              ) : (
+                filteredReservations.map((res) => (
+                  <tr key={res.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
+                    <td className="p-4 font-bold text-[#0a2e1f] text-sm whitespace-nowrap">INV-{res.id}</td>
+                    <td className="p-4">
+                      <div className="font-bold text-sm text-gray-800">{res.guest_name || res.user?.name || 'Tamu'}</div>
+                      <div className="text-[10px] text-gray-500">{res.guest_phone || '-'}</div>
+                    </td>
+                    <td className="p-4">
+                      <span className="bg-gray-100 px-2 py-1 rounded text-xs font-medium text-gray-700 whitespace-nowrap">
+                        {res.room?.name || 'Kamar'}
+                      </span>
+                    </td>
+                    <td className="p-4 text-xs text-gray-600 whitespace-nowrap">
+                      <div className="font-bold text-[#0a2e1f]">{formatDateIndo(res.check_in_date)}</div>
+                      <div className="text-gray-400 text-[10px]">s/d {formatDateIndo(res.check_out_date)}</div>
+                    </td>
+                    <td className="p-4 font-bold text-sm text-[#c9a255] whitespace-nowrap">{formatRp(res.total_price)}</td>
+                    <td className="p-4">{getStatusBadge(res.status)}</td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
         </div>
+      </div>
 
-        {/* --- PAGINATION --- */}
-        <div className="px-6 py-4 border-t border-gray-100 bg-white flex items-center justify-between">
-          <span className="text-xs text-gray-500 font-medium">Menampilkan 1 hingga {filteredData.length} dari {reservations.length} data</span>
-          <div className="flex items-center gap-1">
-            <button className="p-2 border border-gray-200 rounded-lg text-gray-500 hover:bg-gray-50 disabled:opacity-50"><FiChevronLeft /></button>
-            <button className="w-8 h-8 rounded-lg bg-blue-600 text-white text-xs font-bold flex items-center justify-center">1</button>
-            <button className="w-8 h-8 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 text-xs font-bold flex items-center justify-center">2</button>
-            <button className="w-8 h-8 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 text-xs font-bold flex items-center justify-center">3</button>
-            <button className="p-2 border border-gray-200 rounded-lg text-gray-500 hover:bg-gray-50"><FiChevronRight /></button>
+      {/* MODAL TAMBAH WALK-IN */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm" onClick={() => setIsModalOpen(false)}></div>
+          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-2xl relative z-10 animate-[slideUp_0.2s_ease-out] overflow-hidden">
+            
+            <div className="px-8 py-5 border-b border-gray-100 flex justify-between items-center bg-[#0a2e1f] text-white">
+              <div>
+                <h2 className="text-xl font-bold font-ivy text-[#c9a255]">Reservasi Walk-in</h2>
+                <p className="text-xs text-white/60 mt-1">Input tamu yang datang memesan langsung.</p>
+              </div>
+              <button onClick={() => setIsModalOpen(false)} className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors flex items-center justify-center">
+                <FiX className="text-lg" />
+              </button>
+            </div>
+
+            <form onSubmit={handleWalkInSubmit} className="p-8 bg-[#F8F5F0]/50 flex flex-col gap-5">
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nama Tamu <span className="text-rose-500">*</span></label>
+                  <div className="relative">
+                    <FiUser className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input type="text" required value={newRes.guest_name} onChange={(e) => setNewRes({...newRes, guest_name: e.target.value})} className="w-full pl-10 pr-4 py-3 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#c9a255]" placeholder="Nama Sesuai KTP" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nomor Handphone</label>
+                  <input type="tel" value={newRes.guest_phone} onChange={(e) => setNewRes({...newRes, guest_phone: e.target.value})} className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#c9a255]" placeholder="08xxxxxxxxxx" />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Pilih Kamar <span className="text-rose-500">*</span></label>
+                <select required value={newRes.room_id} onChange={(e) => setNewRes({...newRes, room_id: e.target.value})} className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#c9a255] cursor-pointer">
+                  <option value="">-- Pilih Kamar Tersedia --</option>
+                  {rooms.filter(r => r.status === 'Tersedia' || r.status === 'Ready').map(room => (
+                    <option key={room.id} value={room.id}>{room.name} (Rp {formatRp(room.price).replace('Rp', '')}/mlm)</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Check-In <span className="text-rose-500">*</span></label>
+                  <div className="relative">
+                    <FiCalendar className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                    <input type="date" required value={newRes.check_in_date} onChange={(e) => setNewRes({...newRes, check_in_date: e.target.value})} className="w-full pl-10 pr-4 py-3 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#c9a255]" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Check-Out <span className="text-rose-500">*</span></label>
+                  <div className="relative">
+                    <FiCalendar className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                    <input type="date" required min={newRes.check_in_date} value={newRes.check_out_date} onChange={(e) => setNewRes({...newRes, check_out_date: e.target.value})} className="w-full pl-10 pr-4 py-3 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#c9a255]" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 flex justify-end gap-3 pt-5 border-t border-gray-200">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-6 py-3 bg-white text-gray-600 rounded-xl text-sm font-bold hover:bg-gray-50 transition-colors">
+                  Batal
+                </button>
+                <button type="submit" disabled={isSubmitting} className="px-8 py-3 bg-[#c9a255] hover:bg-[#b5914c] text-white rounded-xl text-sm font-bold shadow-lg shadow-[#c9a255]/30 flex items-center gap-2 transition-all active:scale-95 disabled:opacity-70">
+                  {isSubmitting ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span> : <FiCheckCircle />}
+                  Simpan Reservasi
+                </button>
+              </div>
+
+            </form>
           </div>
         </div>
-      </div>
-      
+      )}
+
     </div>
   );
 };

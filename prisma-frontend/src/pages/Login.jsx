@@ -1,58 +1,82 @@
 import React, { useState } from 'react';
-import { FiMail, FiLock, FiEye, FiEyeOff, FiStar, FiAlertCircle } from 'react-icons/fi';
+import { FiMail, FiLock, FiEye, FiEyeOff, FiAlertCircle } from 'react-icons/fi';
 import { Link, useNavigate } from 'react-router-dom';
-import api from '../api/axios'; // Import konfigurasi axios
+import api from '../api/axios'; 
 import heroImage from '../assets/hero.png';
 
 const Login = () => {
   const navigate = useNavigate();
   
-  // State untuk input form
   const [formData, setFormData] = useState({
     email: '',
     password: ''
   });
   
-  // State untuk UI
   const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false); 
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
-    setErrorMsg(''); // Hapus error saat user mulai mengetik
+    setErrorMsg(''); 
   };
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    setIsLoading(true);
+    setIsLoading(true); 
     setErrorMsg('');
 
     try {
-      // Panggil endpoint login Laravel
+      console.log("Mengirim data login ke backend...", formData);
       const response = await api.post('/login', formData);
       
-      // Simpan token dan data user ke localStorage
-      localStorage.setItem('auth_token', response.data.access_token);
-      localStorage.setItem('user_data', JSON.stringify(response.data.user));
+      console.log("Respon Mentah dari Server:", response.data);
 
-      // Redirect berdasarkan role (contoh logika sederhana)
-      const role = response.data.user.role;
-      if (role === 'admin') navigate('/admin');
-      else if (role === 'owner') navigate('/owner');
-      else if (role === 'accounting') navigate('/accountant');
-      else if (role === 'housekeeping') navigate('/housekeeping');
-      else navigate('/rooms'); // Default untuk tamu
+      const resData = response.data;
+      
+      // PERBAIKAN UTAMA: Mencari token dengan berbagai kemungkinan nama dari Laravel
+      const token = resData.token || resData.access_token || resData.accessToken || resData.data?.token || resData.data?.access_token;
+      
+      // Mencari data user
+      const user = resData.user || resData.data?.user || resData.data;
+
+      if (token && user) {
+        // 1. Simpan token dan data user ke localStorage
+        localStorage.setItem('token', token);
+        localStorage.setItem('user_data', JSON.stringify(user));
+
+        const userRole = user.role?.toLowerCase().trim() || 'guest';
+        console.log("Login Sukses! Role terdeteksi:", userRole);
+
+        // 2. Arahkan ke Dashboard
+        if (userRole === 'admin') {
+          navigate('/admin');
+        } else if (userRole === 'owner') {
+          navigate('/owner');
+        } else if (userRole === 'accounting') {
+          navigate('/accountant'); 
+        } else if (userRole === 'housekeeping') {
+          navigate('/housekeeping');
+        } else {
+          navigate('/'); 
+        }
+      } else {
+        // Jika masih gagal, kita tampilkan isi aslinya ke layar agar tahu namanya apa
+        console.error("Data tidak lengkap. Isi response:", resData);
+        setErrorMsg('Login berhasil, tapi format data server berbeda. Cek console!');
+      }
 
     } catch (error) {
-      // Tangkap pesan error dari backend Laravel
-      if (error.response && error.response.data.message) {
-        setErrorMsg(error.response.data.message);
+      console.error("Error eksekusi login:", error);
+      
+      // Menangani error 422 (Validasi Laravel) agar pesannya lebih jelas
+      if (error.response?.status === 422) {
+        setErrorMsg("Email atau password tidak sesuai format/salah.");
       } else {
-        setErrorMsg('Terjadi kesalahan pada server. Silakan coba lagi.');
+        setErrorMsg(error.response?.data?.message || 'Koneksi ke server gagal.');
       }
     } finally {
-      setIsLoading(false);
+      setIsLoading(false); 
     }
   };
 
@@ -139,7 +163,7 @@ const Login = () => {
               <button 
                 type="submit" 
                 disabled={isLoading}
-                className="w-full bg-[#0a2e1f] hover:bg-[#061d13] disabled:bg-gray-400 text-white font-bold text-sm tracking-wide py-3.5 rounded-xl shadow-lg shadow-[#0a2e1f]/20 transition-all active:scale-95 mt-4 flex justify-center items-center"
+                className="w-full bg-[#0a2e1f] hover:bg-[#061d13] disabled:bg-[#0a2e1f]/70 text-white font-bold text-sm tracking-wide py-3.5 rounded-xl shadow-lg shadow-[#0a2e1f]/20 transition-all active:scale-95 mt-4 flex justify-center items-center"
               >
                 {isLoading ? (
                   <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>

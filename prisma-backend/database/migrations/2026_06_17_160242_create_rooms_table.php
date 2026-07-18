@@ -13,14 +13,16 @@ return new class extends Migration
 {
     Schema::create('rooms', function (Blueprint $table) {
         $table->id();
-        $table->string('code')->unique(); // Contoh: RM-001
-        $table->string('name');          // Contoh: Junior Suite
-        $table->string('type');          // Standard, Deluxe, Suite
-        $table->integer('price');         // Tarif dasar
-        $table->integer('total');         // Total unit kamar
-        $table->integer('available');     // Unit yang tersedia
-        $table->string('image')->nullable(); // Path foto kamar
-        $table->string('status')->default('Active'); // Active, Full, Maintenance
+        $table->string('name');                 // Contoh: Junior Suite
+        $table->string('type');                 // Contoh: Standard, Deluxe, Suite
+        $table->decimal('price', 15, 2);        // Untuk menyimpan 'rate'
+        $table->integer('total_units');         // Untuk menyimpan 'total'
+        $table->string('size')->nullable();     // Untuk 'size' (Opsional)
+        $table->string('capacity')->nullable(); // Untuk 'capacity' (Opsional)
+        $table->string('bed_type')->nullable(); // Untuk 'bedType' (Opsional)
+        $table->text('description')->nullable();
+        $table->string('image')->nullable();
+        $table->enum('status', ['Tersedia', 'Penuh', 'Perbaikan'])->default('Tersedia');
         $table->timestamps();
     });
 }

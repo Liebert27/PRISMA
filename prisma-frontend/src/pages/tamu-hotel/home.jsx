@@ -3,7 +3,7 @@ import {
   FiCalendar, FiUser, FiArrowUpRight, FiStar, FiMapPin, 
   FiCheck, FiCoffee, FiHeart, FiMonitor, FiArrowRight 
 } from 'react-icons/fi';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 // --- Komponen Kustom untuk Animasi Angka Berjalan (Count Up) ---
 const AnimatedNumber = ({ end, duration = 2000, suffix = "" }) => {
@@ -14,15 +14,12 @@ const AnimatedNumber = ({ end, duration = 2000, suffix = "" }) => {
     const animate = (timestamp) => {
       if (!startTime) startTime = timestamp;
       const progress = timestamp - startTime;
-      
-      // Menghitung angka saat ini berdasarkan persentase waktu yang berlalu
       const current = Math.min(Math.floor((progress / duration) * end), end);
       setCount(current);
-      
       if (progress < duration) {
         window.requestAnimationFrame(animate);
       } else {
-        setCount(end); // Pastikan berhenti tepat di angka akhir
+        setCount(end); 
       }
     };
     window.requestAnimationFrame(animate);
@@ -33,11 +30,37 @@ const AnimatedNumber = ({ end, duration = 2000, suffix = "" }) => {
 // ----------------------------------------------------------------
 
 const Home = () => {
+  const navigate = useNavigate();
+
+  const [searchParams, setSearchParams] = useState({
+    checkIn: '',
+    checkOut: '',
+    totalRooms: 1 // Ubah ke integer agar lebih mudah dikelola
+  });
+
+  // State khusus untuk membuka/tutup dropdown kustom
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+  const handleInputChange = (e) => {
+    setSearchParams({ ...searchParams, [e.target.name]: e.target.value });
+  };
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    if (!searchParams.checkIn || !searchParams.checkOut) {
+      alert("Mohon isi tanggal Check-in dan Check-out terlebih dahulu.");
+      return;
+    }
+  navigate(`/search-rooms?check_in=${searchParams.checkIn}&check_out=${searchParams.checkOut}&rooms=${searchParams.totalRooms}`);
+  };
+
   return (
-    <div className="bg-[#F8F5F0] min-h-screen font-inter selection:bg-[#c9a255] selection:text-white">
+    <div className="bg-[#F8F5F0] min-h-screen font-inter selection:bg-[#c9a255] selection:text-white relative">
       
       {/* 1. HERO SECTION */}
       <div className="relative h-[80vh] w-full px-4 pt-4 pb-4">
+        
+        {/* KOTAK GAMBAR (Dengan overflow-hidden agar sudutnya melengkung) */}
         <div className="w-full h-full rounded-[2.5rem] overflow-hidden relative shadow-2xl">
           <img 
             src="/image/Executive_room_1.webp" 
@@ -57,36 +80,96 @@ const Home = () => {
               <span className="text-[#c9a255] italic">Tranquility</span> & Grace.
             </h1>
           </div>
-
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[95%] max-w-5xl bg-white/10 backdrop-blur-2xl border border-white/20 p-3 rounded-3xl flex flex-col md:flex-row items-center justify-between gap-3 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.5)]">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 w-full">
-              <div className="bg-white/10 hover:bg-white/20 transition-colors border border-white/10 rounded-2xl p-3 flex items-center justify-between cursor-pointer group">
-                <div>
-                  <div className="text-white/60 text-[11px] font-bold uppercase tracking-widest mb-1">Check-in</div>
-                  <div className="text-white text-sm font-medium">12/05/2026</div>
-                </div>
-                <FiCalendar className="text-[#c9a255] text-lg group-hover:scale-110 transition-transform" />
-              </div>
-              <div className="bg-white/10 hover:bg-white/20 transition-colors border border-white/10 rounded-2xl p-3 flex items-center justify-between cursor-pointer group">
-                <div>
-                  <div className="text-white/60 text-[11px] font-bold uppercase tracking-widest mb-1">Check-out</div>
-                  <div className="text-white text-sm font-medium">13/05/2026</div>
-                </div>
-                <FiCalendar className="text-[#c9a255] text-lg group-hover:scale-110 transition-transform" />
-              </div>
-              <div className="bg-white/10 hover:bg-white/20 transition-colors border border-white/10 rounded-2xl p-3 flex items-center justify-between cursor-pointer group">
-                <div>
-                  <div className="text-white/60 text-[11px] font-bold uppercase tracking-widest mb-1">Guests</div>
-                  <div className="text-white text-sm font-medium">2 Adult, 1 Child</div>
-                </div>
-                <FiUser className="text-[#c9a255] text-lg group-hover:scale-110 transition-transform" />
-              </div>
-            </div>
-            <button className="w-full md:w-auto h-full bg-[#c9a255] hover:bg-[#b5914c] text-white px-8 py-4 rounded-2xl font-bold uppercase tracking-wide text-sm transition-all shadow-[0_0_20px_rgba(201,162,85,0.4)] whitespace-nowrap flex items-center justify-center gap-2">
-              FIND ROOM <FiArrowUpRight className="text-lg" />
-            </button>
-          </div>
         </div>
+
+        {/* FORM PENCARIAN (Dipindah ke luar kotak gambar agar dropdown bebas hambatan) */}
+        <form 
+          onSubmit={handleSearch}
+          className="absolute bottom-10 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] md:w-[95%] max-w-5xl bg-white/10 backdrop-blur-2xl border border-white/20 p-3 rounded-3xl flex flex-col md:flex-row items-center justify-between gap-3 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.5)] z-30"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2 w-full">
+            
+            {/* Check-in */}
+            <div className="bg-white/10 hover:bg-white/20 transition-colors border border-white/10 rounded-2xl p-3 flex items-center justify-between group relative overflow-hidden">
+              <div className="flex-1 w-full">
+                <label className="text-white/60 text-[11px] font-bold uppercase tracking-widest mb-1 block">Check-in</label>
+                <input 
+                  type="date" 
+                  name="checkIn"
+                  required
+                  min={new Date().toISOString().split('T')[0]}
+                  value={searchParams.checkIn}
+                  onChange={handleInputChange}
+                  className="bg-transparent text-white text-sm font-medium w-full focus:outline-none cursor-pointer [color-scheme:dark] relative z-10 [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer" 
+                />
+              </div>
+              <FiCalendar className="text-[#c9a255] text-lg flex-shrink-0 group-hover:scale-110 transition-transform relative z-0 pointer-events-none" />
+            </div>
+
+            {/* Check-out */}
+            <div className="bg-white/10 hover:bg-white/20 transition-colors border border-white/10 rounded-2xl p-3 flex items-center justify-between group relative overflow-hidden">
+              <div className="flex-1 w-full">
+                <label className="text-white/60 text-[11px] font-bold uppercase tracking-widest mb-1 block">Check-out</label>
+                <input 
+                  type="date" 
+                  name="checkOut"
+                  required
+                  min={searchParams.checkIn || new Date().toISOString().split('T')[0]}
+                  value={searchParams.checkOut}
+                  onChange={handleInputChange}
+                  className="bg-transparent text-white text-sm font-medium w-full focus:outline-none cursor-pointer [color-scheme:dark] relative z-10 [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:cursor-pointer" 
+                />
+              </div>
+              <FiCalendar className="text-[#c9a255] text-lg flex-shrink-0 group-hover:scale-110 transition-transform relative z-0 pointer-events-none" />
+            </div>
+
+            {/* Guests / Rooms (CUSTOM DROPDOWN) */}
+            <div className="relative">
+              <div 
+                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                className="bg-white/10 hover:bg-white/20 transition-colors border border-white/10 rounded-2xl p-3 flex items-center justify-between group cursor-pointer h-full"
+              >
+                <div className="flex-1 w-full">
+                  <label className="text-white/60 text-[11px] font-bold uppercase tracking-widest mb-1 block cursor-pointer">Total Kamar</label>
+                  <div className="text-white text-sm font-medium w-full">
+                    {searchParams.totalRooms} Kamar
+                  </div>
+                </div>
+                <FiUser className="text-[#c9a255] text-lg flex-shrink-0 group-hover:scale-110 transition-transform" />
+              </div>
+
+              {isDropdownOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setIsDropdownOpen(false)}></div>
+                  <div className="absolute top-full left-0 mt-3 w-full bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-50 animate-[slideUp_0.15s_ease-out] py-2">
+                    {[1, 2, 3, 4, 5].map(num => (
+                      <div 
+                        key={num}
+                        onClick={() => {
+                          setSearchParams({...searchParams, totalRooms: num});
+                          setIsDropdownOpen(false);
+                        }}
+                        className={`px-5 py-3 text-sm font-bold cursor-pointer transition-colors flex items-center justify-between ${
+                          searchParams.totalRooms === num 
+                            ? 'bg-[#c9a255]/10 text-[#0a2e1f]' 
+                            : 'text-gray-600 hover:bg-gray-50 hover:text-[#c9a255]'
+                        }`}
+                      >
+                        {num} Kamar
+                        {searchParams.totalRooms === num && <FiCheck className="text-[#c9a255] text-base" />}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+
+          </div>
+          
+          <button type="submit" className="w-full md:w-auto h-[60px] bg-[#c9a255] hover:bg-[#b5914c] text-white px-8 rounded-2xl font-bold uppercase tracking-wide text-sm transition-all shadow-[0_0_20px_rgba(201,162,85,0.4)] whitespace-nowrap flex items-center justify-center gap-2 flex-shrink-0">
+            FIND ROOM <FiArrowUpRight className="text-lg" />
+          </button>
+        </form>
       </div>
 
       {/* 2. BENTO GRID SECTION */}

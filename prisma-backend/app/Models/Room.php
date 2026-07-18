@@ -10,6 +10,24 @@ class Room extends Model
     use HasFactory;
 
     protected $fillable = [
-        'code', 'name', 'type', 'price', 'total', 'available', 'image', 'status'
-    ];
+        'room_number',
+        'name', 
+        'type', 
+        'price', 
+        'total_units', 
+        'size', 
+        'capacity', 
+        'bed_type', 
+        'description', 
+        'image', 
+        'status'
+];
+
+    /**
+     * Relasi ke Reservation (Satu kamar dapat memiliki banyak riwayat reservasi)
+     */
+    public function reservations()
+    {
+        return $this->hasMany(Reservation::class);
+    }
 }
