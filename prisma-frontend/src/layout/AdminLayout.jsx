@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { FiHome, FiDatabase, FiUsers, FiSettings, FiLogOut, FiBell } from 'react-icons/fi';
+import { FiHome, FiDatabase, FiUsers, FiSettings, FiLogOut, FiBell, FiCheckSquare } from 'react-icons/fi';
 
 const AdminLayout = () => {
   const location = useLocation();
@@ -22,8 +22,10 @@ const AdminLayout = () => {
     navigate('/login');
   };
 
+  // --- PEMBARUAN MENU DI SINI ---
   const navItems = [
-    { name: 'Dashboard (Front Desk)', path: '/admin', icon: <FiHome /> },
+    { name: 'Dashboard', path: '/admin', icon: <FiHome /> },
+    { name: 'Resepsionis (In/Out)', path: '/admin/frontdesk', icon: <FiCheckSquare /> }, // Menu Baru
     { name: 'Data Reservasi', path: '/admin/reservasi', icon: <FiDatabase /> },
     { name: 'Data Tamu', path: '/admin/tamu', icon: <FiUsers /> },
     { name: 'Pengaturan Kamar', path: '/admin/kamar', icon: <FiSettings /> },

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom'; 
-import { FiMaximize, FiUser, FiCheck, FiArrowRight, FiStar, FiX, FiCalendar } from 'react-icons/fi';
+import { FiMaximize, FiUser, FiCheck, FiArrowRight, FiStar, FiX, FiCalendar, FiAlertCircle } from 'react-icons/fi';
 import api from '../../api/axios';
 
 const Rooms = () => {
@@ -8,17 +8,14 @@ const Rooms = () => {
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   
-  // Ambil parameter query dari URL string
   const [searchParams] = useSearchParams();
   const checkInParam = searchParams.get('check_in');
   const checkOutParam = searchParams.get('check_out');
   const roomsParam = searchParams.get('rooms') || 1;
 
-  // State Modal Detail Kamar
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState(null);
 
-  // State Modal Tanggal
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
   const [roomToBook, setRoomToBook] = useState(null);
   const [dateParams, setDateParams] = useState({
@@ -32,9 +29,10 @@ const Rooms = () => {
     const fetchRooms = async () => {
       try {
         setLoading(true);
-        let apiUrl = '/rooms?status=Tersedia';
+        // HAPUS filter '?status=Tersedia' agar semua kamar (Katalog) ditarik dari database
+        let apiUrl = '/rooms';
         if (checkInParam && checkOutParam) {
-          apiUrl += `&check_in_date=${checkInParam}&check_out_date=${checkOutParam}`;
+          apiUrl += `?check_in_date=${checkInParam}&check_out_date=${checkOutParam}`;
         }
         const response = await api.get(apiUrl);
         if (response.data && response.data.success) {
@@ -49,6 +47,31 @@ const Rooms = () => {
     fetchRooms();
   }, [checkInParam, checkOutParam]);
 
+  // ==========================================
+  // LOGIKA PENGELOMPOKAN KAMAR (GROUPING)
+  // ==========================================
+  const groupedRooms = Object.values(rooms.reduce((acc, room) => {
+    // Cek apakah kamar fisik ini benar-benar tersedia
+    const isAvailable = room.status === 'Tersedia' || room.status === 'Ready';
+
+    if (!acc[room.name]) {
+      acc[room.name] = { 
+        ...room, 
+        available_units: isAvailable ? 1 : 0, 
+        available_ids: isAvailable ? [room.id] : [] 
+      };
+    } else {
+      if (isAvailable) {
+        acc[room.name].available_units += 1;
+        acc[room.name].available_ids.push(room.id);
+      }
+    }
+    return acc;
+  }, {}));
+
+  // HAPUS filter yang membuang data kamar. Kita tampilkan semuanya sebagai Katalog Brosur.
+  const displayRooms = groupedRooms;
+
   const formatRp = (angka) => new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0 }).format(angka);
 
   const getImageUrl = (path) => {
@@ -59,7 +82,6 @@ const Rooms = () => {
 
   const defaultAmenities = ["Free High-Speed WiFi", "Breakfast for 2 Persons", "Smart TV 43 inch", "Premium Amenities", "Prayer Mat & Qibla"];
 
-  // Handler Buka/Tutup Modal Detail
   const handleOpenModal = (room) => {
     setSelectedRoom(room);
     setIsModalOpen(true);
@@ -72,21 +94,20 @@ const Rooms = () => {
     document.body.style.overflow = 'auto';
   };
 
-  // Handler Proses Pemesanan (Pesan Sekarang)
-  const handleBookNow = (roomId) => {
+  const handleBookNow = (roomCategory) => {
+    // Ambil ID fisik pertama dari kategori yang dipilih
+    const physicalRoomId = roomCategory.available_ids[0];
+
     if (checkInParam && checkOutParam) {
-      // Jika sudah ada tanggal, langsung ke checkout
-      navigate(`/checkout/${roomId}?check_in=${checkInParam}&check_out=${checkOutParam}&rooms=${roomsParam}`);
+      navigate(`/checkout/${physicalRoomId}?check_in=${checkInParam}&check_out=${checkOutParam}&rooms=${roomsParam}`);
     } else {
-      // Jika belum ada tanggal, buka modal penetapan tanggal
-      setRoomToBook(roomId);
-      setIsModalOpen(false); // Tutup modal detail jika sedang terbuka
+      setRoomToBook(physicalRoomId);
+      setIsModalOpen(false);
       setIsDateModalOpen(true);
       document.body.style.overflow = 'hidden';
     }
   };
 
-  // Handler Submit Modal Tanggal
   const handleDateSubmit = (e) => {
     e.preventDefault();
     if (!dateParams.checkIn || !dateParams.checkOut) {
@@ -134,95 +155,121 @@ const Rooms = () => {
             <div className="w-12 h-12 border-4 border-[#c9a255] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
             <p className="text-gray-500 font-medium">Memuat daftar kamar eksklusif...</p>
           </div>
-        ) : rooms.length === 0 ? (
-          <div className="bg-white rounded-2xl p-8 text-center shadow-sm">
-            <p className="text-gray-500">Mohon maaf, saat ini tidak ada kamar yang tersedia.</p>
+        ) : displayRooms.length === 0 ? (
+          <div className="bg-white rounded-2xl p-8 text-center shadow-sm border border-gray-100 flex flex-col items-center">
+            <FiAlertCircle className="text-4xl text-gray-300 mb-3" />
+            <p className="text-gray-500 font-medium">Katalog kamar belum tersedia di sistem.</p>
           </div>
         ) : (
-          rooms.map((room) => (
-            <div 
-              key={room.id} 
-              className="bg-white rounded-[2rem] p-4 flex flex-col lg:flex-row gap-6 shadow-sm hover:shadow-[0_20px_50px_-15px_rgba(0,0,0,0.1)] transition-all duration-500 border border-gray-100 group"
-            >
-              
-              {/* Bagian Gambar (List) */}
-              <div className="w-full lg:w-[40%] h-64 lg:h-[320px] rounded-[1.5rem] overflow-hidden relative">
-                <img 
-                  src={getImageUrl(room.image)} 
-                  alt={room.name} 
-                  className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0a2e1f]/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-                <div className="absolute top-4 left-4 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full shadow-md">
-                  <span className="text-[10px] font-bold text-[#0a2e1f] uppercase tracking-widest">{room.bed_type || room.type}</span>
-                </div>
-              </div>
+          displayRooms.map((room) => {
+            // Cek apakah jumlah unit yang tersedia cukup untuk permintaan user
+            const requestedRooms = parseInt(roomsParam) || 1;
+            const isAvailable = room.available_units >= requestedRooms;
 
-              {/* Bagian Detail Konten (List) */}
-              <div className="w-full lg:w-[60%] flex flex-col justify-center py-2 lg:py-4 lg:pr-6">
+            return (
+              <div 
+                key={room.name} 
+                className="bg-white rounded-[2rem] p-4 flex flex-col lg:flex-row gap-6 shadow-sm hover:shadow-[0_20px_50px_-15px_rgba(0,0,0,0.1)] transition-all duration-500 border border-gray-100 group"
+              >
                 
-                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-4">
-                  <div>
-                    <h2 className="font-ivy text-3xl md:text-4xl text-[#0a2e1f] mb-2 group-hover:text-[#c9a255] transition-colors">{room.name}</h2>
+                {/* Bagian Gambar */}
+                <div className="w-full lg:w-[40%] h-64 lg:h-[320px] rounded-[1.5rem] overflow-hidden relative">
+                  <img 
+                    src={getImageUrl(room.image)} 
+                    alt={room.name} 
+                    className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0a2e1f]/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+                  <div className="absolute top-4 left-4 flex flex-col gap-2">
+                    <span className="bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-full shadow-md text-[10px] font-bold text-[#0a2e1f] uppercase tracking-widest w-fit">
+                      {room.bed_type || room.type}
+                    </span>
                     
-                    <div className="flex flex-wrap items-center gap-4 text-sm text-gray-500 font-medium">
-                      {room.size && (
-                        <div className="flex items-center gap-1.5"><FiMaximize className="text-[#c9a255]" /> {room.size}</div>
-                      )}
-                      {room.capacity && (
-                        <div className="flex items-center gap-1.5"><FiUser className="text-[#c9a255]" /> {room.capacity}</div>
-                      )}
-                    </div>
+                    {/* Logika Label Sisa Kamar / Penuh */}
+                    {isAvailable ? (
+                      room.available_units <= 3 && (
+                        <span className="bg-amber-500/90 text-white backdrop-blur-md px-3 py-1.5 rounded-full shadow-md text-[10px] font-bold uppercase tracking-widest w-fit animate-pulse">
+                          Tersisa {room.available_units} Unit!
+                        </span>
+                      )
+                    ) : (
+                      <span className="bg-rose-500/90 text-white backdrop-blur-md px-3 py-1.5 rounded-full shadow-md text-[10px] font-bold uppercase tracking-widest w-fit">
+                        Kamar Penuh
+                      </span>
+                    )}
                   </div>
+                </div>
+
+                {/* Bagian Detail Konten */}
+                <div className="w-full lg:w-[60%] flex flex-col justify-center py-2 lg:py-4 lg:pr-6">
                   
-                  <div className="md:text-right bg-[#F8F5F0] md:bg-transparent p-3 md:p-0 rounded-xl md:rounded-none mt-2 md:mt-0">
-                    <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Mulai Dari</div>
-                    <div className="text-[#c9a255] font-bold text-2xl md:text-3xl tracking-tight">Rp {formatRp(room.price)}</div>
-                    <div className="text-xs text-gray-400 mt-1">nett / malam</div>
-                  </div>
-                </div>
-
-                <p className="text-gray-600 text-sm leading-relaxed mb-6 line-clamp-2">
-                  {room.description || "Kamar eksklusif dengan sentuhan modern minimalis, memberikan kenyamanan maksimal untuk perjalanan bisnis maupun liburan singkat Anda."}
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2.5 gap-x-4 mb-6">
-                  {defaultAmenities.map((amenity, idx) => (
-                    <div key={idx} className="flex items-center gap-2.5 text-[13px] text-gray-700">
-                      <div className="w-5 h-5 rounded-full bg-[#c9a255]/10 flex items-center justify-center flex-shrink-0">
-                        <FiCheck className="text-[#c9a255] text-xs" />
+                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-4">
+                    <div>
+                      <h2 className="font-ivy text-3xl md:text-4xl text-[#0a2e1f] mb-2 group-hover:text-[#c9a255] transition-colors">{room.name}</h2>
+                      
+                      <div className="flex flex-wrap items-center gap-4 text-sm text-gray-500 font-medium">
+                        {room.size && (
+                          <div className="flex items-center gap-1.5"><FiMaximize className="text-[#c9a255]" /> {room.size}</div>
+                        )}
+                        {room.capacity && (
+                          <div className="flex items-center gap-1.5"><FiUser className="text-[#c9a255]" /> {room.capacity}</div>
+                        )}
                       </div>
-                      <span className="font-medium">{amenity}</span>
                     </div>
-                  ))}
-                </div>
+                    
+                    <div className="md:text-right bg-[#F8F5F0] md:bg-transparent p-3 md:p-0 rounded-xl md:rounded-none mt-2 md:mt-0">
+                      <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Mulai Dari</div>
+                      <div className="text-[#c9a255] font-bold text-2xl md:text-3xl tracking-tight">Rp {formatRp(room.price)}</div>
+                      <div className="text-xs text-gray-400 mt-1">nett / malam</div>
+                    </div>
+                  </div>
 
-                <div className="mt-auto flex flex-col sm:flex-row items-center gap-3 pt-5 border-t border-gray-100">
-                  {/* TOMBOL PESAN SEKARANG TERMODIFIKASI */}
-                  <button 
-                    onClick={() => handleBookNow(room.id)} 
-                    className="w-full sm:w-auto bg-[#0a2e1f] hover:bg-[#061d13] transition-colors text-white font-bold text-sm px-6 py-3 rounded-xl shadow-lg shadow-[#0a2e1f]/20 text-center uppercase tracking-wide"
-                  >
-                    Pesan Sekarang
-                  </button>
-                  <button 
-                    onClick={() => handleOpenModal(room)}
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl text-[#c9a255] font-bold text-sm text-center hover:bg-[#c9a255]/10 transition-colors flex items-center justify-center gap-2 uppercase tracking-wide group/btn"
-                  >
-                    Lihat Detail 
-                    <FiArrowRight className="transform group-hover/btn:translate-x-1 transition-transform" />
-                  </button>
-                </div>
+                  <p className="text-gray-600 text-sm leading-relaxed mb-6 line-clamp-2">
+                    {room.description || "Kamar eksklusif dengan sentuhan modern minimalis, memberikan kenyamanan maksimal untuk perjalanan bisnis maupun liburan singkat Anda."}
+                  </p>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2.5 gap-x-4 mb-6">
+                    {defaultAmenities.map((amenity, idx) => (
+                      <div key={idx} className="flex items-center gap-2.5 text-[13px] text-gray-700">
+                        <div className="w-5 h-5 rounded-full bg-[#c9a255]/10 flex items-center justify-center flex-shrink-0">
+                          <FiCheck className="text-[#c9a255] text-xs" />
+                        </div>
+                        <span className="font-medium">{amenity}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-auto flex flex-col sm:flex-row items-center gap-3 pt-5 border-t border-gray-100">
+                    <button 
+                      onClick={() => handleBookNow(room)}
+                      disabled={!isAvailable}
+                      className={`w-full sm:w-auto font-bold text-sm px-6 py-3 rounded-xl shadow-lg text-center uppercase tracking-wide transition-all ${
+                        isAvailable 
+                          ? "bg-[#0a2e1f] hover:bg-[#061d13] text-white shadow-[#0a2e1f]/20" 
+                          : "bg-gray-200 text-gray-400 cursor-not-allowed shadow-none"
+                      }`}
+                    >
+                      {isAvailable ? "Pesan Sekarang" : "Penuh"}
+                    </button>
+                    <button 
+                      onClick={() => handleOpenModal(room)}
+                      className="w-full sm:w-auto px-6 py-3 rounded-xl text-[#c9a255] font-bold text-sm text-center hover:bg-[#c9a255]/10 transition-colors flex items-center justify-center gap-2 uppercase tracking-wide group/btn"
+                    >
+                      Lihat Detail 
+                      <FiArrowRight className="transform group-hover/btn:translate-x-1 transition-transform" />
+                    </button>
+                  </div>
+
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
       {/* 3. MODAL DETAIL KAMAR */}
       {isModalOpen && selectedRoom && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center p-4 sm:p-6">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
           <div className="absolute inset-0 bg-[#0a2e1f]/80 backdrop-blur-sm transition-opacity" onClick={handleCloseModal}></div>
           <div className="bg-white w-full max-w-5xl max-h-[95vh] rounded-[2rem] shadow-2xl relative z-10 flex flex-col overflow-hidden animate-[slideUp_0.3s_ease-out]">
             <div className="flex justify-between items-center px-8 py-6 border-b border-gray-100 bg-white shrink-0">
@@ -309,21 +356,25 @@ const Rooms = () => {
                 <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-0.5">Tarif Dasar Per Malam</div>
                 <div className="text-[#c9a255] font-bold text-2xl md:text-3xl tracking-tight">Rp {formatRp(selectedRoom.price)}</div>
               </div>
-              {/* TOMBOL PESAN SEKARANG DI MODAL TERMODIFIKASI */}
               <button 
-                onClick={() => handleBookNow(selectedRoom.id)}
-                className="w-full sm:w-auto bg-[#0a2e1f] hover:bg-[#061d13] text-white font-bold px-8 py-3.5 rounded-xl text-sm uppercase tracking-wide transition-colors shadow-lg shadow-[#0a2e1f]/20 text-center"
+                onClick={() => handleBookNow(selectedRoom)}
+                disabled={selectedRoom.available_units < (parseInt(roomsParam) || 1)}
+                className={`w-full sm:w-auto font-bold px-8 py-3.5 rounded-xl text-sm uppercase tracking-wide transition-colors shadow-lg text-center ${
+                  selectedRoom.available_units >= (parseInt(roomsParam) || 1)
+                    ? "bg-[#0a2e1f] hover:bg-[#061d13] text-white shadow-[#0a2e1f]/20"
+                    : "bg-gray-200 text-gray-400 cursor-not-allowed shadow-none"
+                }`}
               >
-                Pesan Sekarang
+                {selectedRoom.available_units >= (parseInt(roomsParam) || 1) ? "Pesan Sekarang" : "Kamar Penuh"}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 4. MODAL TANGGAL JIKA BELUM MEMILIH TANGGAL */}
+      {/* 4. MODAL TANGGAL */}
       {isDateModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm" onClick={handleCloseDateModal}></div>
 
           <div className="bg-[#0a2e1f] text-white rounded-[2.5rem] p-6 md:p-8 border border-white/20 w-full max-w-lg shadow-[0_30px_60px_-15px_rgba(0,0,0,0.5)] relative z-10 animate-[slideUp_0.2s_ease-out]">
@@ -389,8 +440,8 @@ const Rooms = () => {
 
                 {isDropdownOpen && (
                   <>
-                    <div className="fixed inset-0 z-[70]" onClick={() => setIsDropdownOpen(false)}></div>
-                    <div className="absolute top-full left-0 mt-2 w-full bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-[80] py-1">
+                    <div className="fixed inset-0 z-[120]" onClick={() => setIsDropdownOpen(false)}></div>
+                    <div className="absolute top-full left-0 mt-2 w-full bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-[130] py-1">
                       {[1, 2, 3, 4, 5].map(num => (
                         <div 
                           key={num}

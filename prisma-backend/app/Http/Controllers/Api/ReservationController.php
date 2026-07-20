@@ -5,18 +5,16 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\Room;
+use App\Models\Transaction; 
 use Illuminate\Http\Request;
 
 class ReservationController extends Controller
 {
-    /**
-     * Menampilkan semua reservasi (Untuk Admin / Resepsionis / Owner)
-     */
     public function index()
     {
-        // Mengambil semua reservasi beserta data user, kamar, dan transaksi terkait
         $reservations = Reservation::with(['user', 'room', 'transactions'])
             ->orderBy('created_at', 'desc')
+            ->limit(200) 
             ->get();
 
         return response()->json([
@@ -25,22 +23,19 @@ class ReservationController extends Controller
         ]);
     }
 
-    /**
-     * Membuat reservasi baru (Saat Tamu melakukan booking/checkout)
-     */
     public function store(Request $request)
     {
-        // 1. Validasi input dari frontend
         $validatedData = $request->validate([
             'user_id' => 'required|exists:users,id',
             'room_id' => 'required|exists:rooms,id',
             'check_in_date' => 'required|date|after_or_equal:today',
             'check_out_date' => 'required|date|after:check_in_date',
             'total_price' => 'required|numeric|min:0',
-            'status' => 'sometimes|in:Pending,Confirmed,Checked_In,Checked_Out,Cancelled'
+            'status' => 'sometimes|in:Pending,Confirmed,Checked_In,Checked_Out,Cancelled', // Sesuai DB
+            'guest_name' => 'sometimes|string',
+            'guest_phone' => 'sometimes|string'
         ]);
 
-        // 2. Opsional: Cek apakah kamar tersedia pada tanggal tersebut
         $isBooked = Reservation::where('room_id', $validatedData['room_id'])
             ->where('status', '!=', 'Cancelled')
             ->where(function ($query) use ($validatedData) {
@@ -55,8 +50,22 @@ class ReservationController extends Controller
             ], 422);
         }
 
-        // 3. Simpan data reservasi
         $reservation = Reservation::create($validatedData);
+
+        if (isset($validatedData['status']) && $validatedData['status'] === 'Confirmed') {
+            try {
+                Transaction::create([
+                    'reservation_id' => $reservation->id,
+                    'amount' => $reservation->total_price,
+                    'transaction_type' => 'Income', 
+                    'description' => 'Pembayaran Reservasi Walk-in/Lunas (INV-' . $reservation->id . ')',
+                    'transaction_date' => now(),
+                ]);
+            } catch (\Exception $e) {
+                // MODE DEBUG: Kirim error langsung ke layar!
+                return response()->json(['success' => false, 'message' => 'ERROR KAS (STORE): ' . $e->getMessage()], 500);
+            }
+        }
 
         return response()->json([
             'success' => true,
@@ -65,9 +74,6 @@ class ReservationController extends Controller
         ], 201);
     }
 
-    /**
-     * Menampilkan detail satu reservasi spesifik (Misal untuk cetak nota/detail riwayat)
-     */
     public function show(string $id)
     {
         $reservation = Reservation::with(['user', 'room', 'transactions'])->find($id);
@@ -85,9 +91,6 @@ class ReservationController extends Controller
         ]);
     }
 
-    /**
-     * Mengubah status atau data reservasi (Untuk Front Desk / Proses Check-in & Check-out)
-     */
     public function update(Request $request, string $id)
     {
         $reservation = Reservation::find($id);
@@ -99,9 +102,8 @@ class ReservationController extends Controller
             ], 404);
         }
 
-        // Validasi pembaruan data/status
         $validatedData = $request->validate([
-            'status' => 'required|in:Pending,Confirmed,Checked_In,Checked_Out,Cancelled',
+            'status' => 'sometimes|required|string', 
             'room_id' => 'sometimes|exists:rooms,id',
             'check_in_date' => 'sometimes|date',
             'check_out_date' => 'sometimes|date|after:check_in_date',
@@ -109,14 +111,52 @@ class ReservationController extends Controller
 
         $reservation->update($validatedData);
 
-        // Sinkronisasi otomatis: Jika tamu check-in atau check-out, ubah status kamarnya juga
         if (isset($validatedData['status'])) {
             $room = Room::find($reservation->room_id);
+            
             if ($room) {
-                if ($validatedData['status'] === 'Checked_In') {
-                    $room->update(['status' => 'Terisi']); // Sesuaikan dengan enum status di tabel rooms Anda
-                } elseif ($validatedData['status'] === 'Checked_Out') {
-                    $room->update(['status' => 'Kotor']); // Kamar menjadi kotor setelah check-out (siap dibersihkan housekeeping)
+                if ($validatedData['status'] === 'Checked_In') { 
+                    $room->update(['status' => 'Penuh']); 
+                } elseif ($validatedData['status'] === 'Checked_Out') { 
+                    $room->update(['status' => 'Kotor']); 
+                }
+            }
+
+            // Pemasukan (Income)
+            if ($validatedData['status'] === 'Checked_In' || $validatedData['status'] === 'Confirmed') {
+                try {
+                    $existingIncome = Transaction::where('reservation_id', $reservation->id)->where('transaction_type', 'Income')->exists();
+                    if (!$existingIncome) {
+                        Transaction::create([
+                            'reservation_id' => $reservation->id,
+                            'amount' => $reservation->total_price,
+                            'transaction_type' => 'Income',
+                            'description' => 'Pelunasan & Check-In Otomatis (INV-' . $reservation->id . ')',
+                            'transaction_date' => now(),
+                        ]);
+                    }
+                } catch (\Exception $e) {
+                    // MODE DEBUG: Kirim error langsung ke layar!
+                    return response()->json(['success' => false, 'message' => 'ERROR KAS (UPDATE-IN): ' . $e->getMessage()], 500);
+                }
+            }
+
+            // Pengeluaran / Refund (Expense)
+            if ($validatedData['status'] === 'Cancelled') {
+                try {
+                    $existingRefund = Transaction::where('reservation_id', $reservation->id)->where('transaction_type', 'Expense')->exists();
+                    if (!$existingRefund) {
+                        Transaction::create([
+                            'reservation_id' => $reservation->id,
+                            'amount' => $reservation->total_price,
+                            'transaction_type' => 'Expense',
+                            'description' => 'Refund Pembatalan Reservasi (INV-' . $reservation->id . ')',
+                            'transaction_date' => now(),
+                        ]);
+                    }
+                } catch (\Exception $e) {
+                    // MODE DEBUG: Kirim error langsung ke layar!
+                    return response()->json(['success' => false, 'message' => 'ERROR KAS (UPDATE-OUT): ' . $e->getMessage()], 500);
                 }
             }
         }
@@ -128,9 +168,6 @@ class ReservationController extends Controller
         ]);
     }
 
-    /**
-     * Membatalkan/Menghapus reservasi
-     */
     public function destroy(string $id)
     {
         $reservation = Reservation::find($id);
@@ -142,8 +179,22 @@ class ReservationController extends Controller
             ], 404);
         }
 
-        // Mengubah status menjadi Cancelled lebih aman daripada menghapus permanen (soft delete/status update)
         $reservation->update(['status' => 'Cancelled']);
+
+        try {
+            $existingRefund = Transaction::where('reservation_id', $reservation->id)->where('transaction_type', 'Expense')->exists();
+            if (!$existingRefund) {
+                Transaction::create([
+                    'reservation_id' => $reservation->id,
+                    'amount' => $reservation->total_price,
+                    'transaction_type' => 'Expense',
+                    'description' => 'Refund Pembatalan Reservasi via Destroy (INV-' . $reservation->id . ')',
+                    'transaction_date' => now(),
+                ]);
+            }
+        } catch (\Exception $e) {
+            return response()->json(['success' => false, 'message' => 'ERROR KAS (DESTROY): ' . $e->getMessage()], 500);
+        }
 
         return response()->json([
             'success' => true,
@@ -151,9 +202,6 @@ class ReservationController extends Controller
         ]);
     }
 
-    /**
-     * Mengambil riwayat reservasi berdasarkan User ID (Untuk halaman History.jsx Tamu)
-     */
     public function getUserHistory(string $userId)
     {
         $history = Reservation::with(['room', 'transactions'])
@@ -171,24 +219,41 @@ class ReservationController extends Controller
     {
         $request->validate(['action' => 'required|string']);
         
-        $reservation = \App\Models\Reservation::find($id);
+        $reservation = Reservation::find($id);
         if (!$reservation) {
             return response()->json(['success' => false, 'message' => 'Reservasi tidak ditemukan.'], 404);
         }
 
-        $room = \App\Models\Room::find($reservation->room_id);
+        $room = Room::find($reservation->room_id);
 
         try {
             if ($request->action === 'Check-in') {
-                $reservation->status = 'Checked-in'; // Pastikan 'Checked-in' ada di ENUM database Anda
+                $reservation->status = 'Checked_In'; 
                 if ($room) {
                     $room->status = 'Penuh';
                     $room->save();
                 }
+
+                try {
+                    $existingIncome = Transaction::where('reservation_id', $reservation->id)->where('transaction_type', 'Income')->exists();
+                    if (!$existingIncome) {
+                        Transaction::create([
+                            'reservation_id' => $reservation->id,
+                            'amount' => $reservation->total_price,
+                            'transaction_type' => 'Income',
+                            'description' => 'Pelunasan di Resepsionis / Check-In (INV-' . $reservation->id . ')',
+                            'transaction_date' => now(),
+                        ]);
+                    }
+                } catch (\Exception $e) {
+                    // MODE DEBUG: Kirim error langsung ke layar!
+                    return response()->json(['success' => false, 'message' => 'ERROR KAS (PROSES-CHECKIN): ' . $e->getMessage()], 500);
+                }
+
             } else if ($request->action === 'Check-out') {
-                $reservation->status = 'Completed'; // Pastikan 'Completed' ada di ENUM database Anda
+                $reservation->status = 'Checked_Out'; 
                 if ($room) {
-                    $room->status = 'Kotor'; // Mengirim sinyal ke Housekeeping
+                    $room->status = 'Kotor'; 
                     $room->save();
                 }
             }
@@ -202,8 +267,58 @@ class ReservationController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal memproses. Cek ENUM status di database: ' . $e->getMessage()
+                'message' => 'Gagal memproses aksi: ' . $e->getMessage()
             ], 500);
         }
+    }
+
+    public function cancelReservation($id)
+    {
+        $reservation = Reservation::find($id);
+        
+        if (!$reservation) {
+            return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan'], 404);
+        }
+
+        if ($reservation->status == 'Completed' || $reservation->status == 'Cancelled') {
+            return response()->json(['success' => false, 'message' => 'Pesanan ini sudah tidak dapat dibatalkan.'], 400);
+        }
+
+        $reservation->status = 'Cancelled';
+        $reservation->save();
+
+        try {
+            Transaction::create([
+                'reservation_id' => $reservation->id,
+                'amount' => $reservation->total_price,
+                'transaction_type' => 'Expense', 
+                'description' => 'Refund Pembatalan Reservasi (INV-' . $reservation->id . ')',
+                'transaction_date' => now(),
+            ]);
+        } catch (\Exception $e) {
+            return response()->json(['success' => false, 'message' => 'ERROR KAS (CANCEL): ' . $e->getMessage()], 500);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Pesanan berhasil dibatalkan.']);
+    }
+
+    public function reschedule(Request $request, $id)
+    {
+        $request->validate([
+            'check_in_date' => 'required|date',
+            'check_out_date' => 'required|date|after:check_in_date',
+        ]);
+
+        $reservation = Reservation::find($id);
+        
+        if (!$reservation) {
+            return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan'], 404);
+        }
+
+        $reservation->check_in_date = $request->check_in_date;
+        $reservation->check_out_date = $request->check_out_date;
+        $reservation->save();
+
+        return response()->json(['success' => true, 'message' => 'Jadwal pesanan berhasil diubah.']);
     }
 }

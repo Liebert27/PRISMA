@@ -14,7 +14,7 @@ class TransactionController extends Controller
     public function index()
     {
         // Mengambil transaksi beserta data reservasi yang terkait
-        $transactions = Transaction::with('reservation')->orderBy('transaction_date', 'desc')->get();
+        $transactions = Transaction::with('reservation')->orderBy('created_at', 'desc')->get();
         
         return response()->json([
             'success' => true,
@@ -23,18 +23,25 @@ class TransactionController extends Controller
     }
 
     /**
-     * Menyimpan transaksi baru (Misal saat tamu membayar pesanan)
+     * Menyimpan transaksi baru (Dari sistem otomatis maupun form manual Buku Kas)
      */
     public function store(Request $request)
     {
         // 1. Validasi input dari frontend React
         $validatedData = $request->validate([
-            'reservation_id' => 'required|exists:reservations,id',
-            'transaction_type' => 'required|in:Income,Expense_Refund',
+            // Diubah menjadi nullable karena form manual Buku Kas tidak memiliki ID Reservasi
+            'reservation_id' => 'nullable|exists:reservations,id', 
+            // FIX: Disesuaikan dengan ENUM database (Income, Expense)
+            'transaction_type' => 'required|in:Income,Expense', 
             'amount' => 'required|numeric|min:0',
             'description' => 'required|string|max:255',
-            'transaction_date' => 'required|date'
+            'transaction_date' => 'sometimes|date'
         ]);
+
+        // Jika form frontend (BukuKas.jsx) tidak mengirim tanggal, isi otomatis dengan waktu sekarang
+        if (!isset($validatedData['transaction_date'])) {
+            $validatedData['transaction_date'] = now();
+        }
 
         // 2. Simpan ke database
         $transaction = Transaction::create($validatedData);
@@ -76,7 +83,8 @@ class TransactionController extends Controller
         }
 
         $validatedData = $request->validate([
-            'transaction_type' => 'sometimes|in:Income,Expense_Refund',
+            // FIX: Disesuaikan dengan ENUM database
+            'transaction_type' => 'sometimes|in:Income,Expense',
             'amount' => 'sometimes|numeric|min:0',
             'description' => 'sometimes|string|max:255',
         ]);

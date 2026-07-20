@@ -14,21 +14,21 @@ const Facilities = () => {
       id: 2,
       title: "Musholla Nyaman & Luas",
       icon: <FiHeart className="text-2xl text-[#c9a255]" />,
-      image: "/image/Executive_room_1.webp",
+      image: "/image/musholla.jpg",
       description: "Sebagai hotel bersyariah, kami menyediakan fasilitas Musholla yang bersih, luas, dan sejuk, lengkap dengan tempat wudhu terpisah untuk pria dan wanita. Arah kiblat yang akurat dan perlengkapan shalat yang selalu dijaga kebersihannya."
     },
     {
       id: 3,
       title: "Ruang Pertemuan (Meeting Room)",
       icon: <FiUsers className="text-2xl text-[#c9a255]" />,
-      image: "/image/room.jpg", 
+      image: "/image/meeting.webp", 
       description: "Fasilitas ruang pertemuan modern yang dirancang untuk mendukung produktivitas bisnis Anda. Dilengkapi dengan proyektor, sound system, dan akses internet berkecepatan tinggi, serta tata ruang yang dapat disesuaikan."
     },
     {
       id: 4,
       title: "High-Speed WiFi & Lounge",
       icon: <FiWifi className="text-2xl text-[#c9a255]" />,
-      image: "/image/GRAND_DELUXE_01.jpg", 
+      image: "/image/lounge.jpeg", 
       description: "Tetap terhubung selama Anda menginap. Kami menyediakan akses WiFi gratis berkecepatan tinggi di seluruh area hotel, termasuk di area lounge lobi yang nyaman untuk bersantai atau melakukan pekerjaan ringan."
     }
   ];

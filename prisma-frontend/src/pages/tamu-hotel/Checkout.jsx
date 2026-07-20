@@ -1,323 +1,298 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link, useParams, useSearchParams } from 'react-router-dom';
-import { FiShield, FiCalendar, FiCheckCircle, FiInfo } from 'react-icons/fi';
+import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { FiArrowLeft, FiUser, FiMail, FiPhone, FiCreditCard, FiCalendar, FiMoon, FiCheckCircle } from 'react-icons/fi';
+import Swal from 'sweetalert2'; // Import SweetAlert2
 import api from '../../api/axios';
 
 const Checkout = () => {
-  const navigate = useNavigate();
-  
-  // 1. Ambil Parameter dari URL
-  const { id } = useParams(); // ID Kamar
+  const { id } = useParams();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
   const checkIn = searchParams.get('check_in');
   const checkOut = searchParams.get('check_out');
-  const totalRooms = parseInt(searchParams.get('rooms')) || 1;
+  const roomsCount = searchParams.get('rooms') || 1;
 
-  // 2. State Management
   const [room, setRoom] = useState(null);
-  const [isFetchingRoom, setIsFetchingRoom] = useState(true);
-  const [agreed, setAgreed] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // State Form Data Diri
-  const userData = JSON.parse(localStorage.getItem('user_data')) || {};
+  const userData = JSON.parse(localStorage.getItem('user_data') || '{}');
+
   const [formData, setFormData] = useState({
-    name: userData.name || '',
+    guest_name: userData.name || '',
     email: userData.email || '',
     phone: '',
-    notes: ''
+    special_request: '',
+    payment_method: 'Transfer Bank'
   });
 
-  // 3. Fetch Data Kamar dari Database
-  useEffect(() => {
-    if (!checkIn || !checkOut) {
-      alert("Detail tanggal tidak valid. Silakan mulai pencarian kembali.");
-      navigate('/');
-      return;
-    }
+  const calculateNights = () => {
+    if (!checkIn || !checkOut) return 0;
+    const start = new Date(checkIn);
+    const end = new Date(checkOut);
+    const diffTime = Math.abs(end - start);
+    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  };
 
+  const nights = calculateNights();
+
+  useEffect(() => {
     const fetchRoomDetail = async () => {
       try {
-        setIsFetchingRoom(true);
         const response = await api.get(`/rooms/${id}`);
         if (response.data && response.data.success) {
           setRoom(response.data.data);
-        } else if (response.data) {
-          setRoom(response.data);
         }
       } catch (error) {
         console.error("Gagal mengambil data kamar:", error);
-        alert("Kamar tidak ditemukan.");
-        navigate('/');
+        Swal.fire({
+          icon: 'error',
+          title: 'Oops...',
+          text: 'Data kamar tidak ditemukan!',
+          confirmButtonColor: '#0a2e1f'
+        });
+        navigate('/rooms');
       } finally {
-        setIsFetchingRoom(false);
+        setIsLoading(false);
       }
     };
 
-    fetchRoomDetail();
-  }, [id, checkIn, checkOut, navigate]);
+    if (id) fetchRoomDetail();
+  }, [id, navigate]);
 
-  // 4. Kalkulasi Harga dan Tanggal
-  const calculateNights = () => {
-    const start = new Date(checkIn);
-    const end = new Date(checkOut);
-    const diffDays = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)); 
-    return diffDays > 0 ? diffDays : 1;
-  };
-  
-  const nights = checkIn && checkOut ? calculateNights() : 1;
-  const roomPrice = room ? room.price : 0;
-  const totalPrice = roomPrice * nights * totalRooms;
-
-  const formatRp = (angka) => {
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(angka);
-  };
-
-  const formatDateIndo = (dateString) => {
-    if (!dateString) return '';
-    const options = { day: 'numeric', month: 'long', year: 'numeric' };
-    return new Date(dateString).toLocaleDateString('id-ID', options);
-  };
-
-  const getImageUrl = (path) => {
-    if (!path) return '/image/room.webp'; 
-    if (path.startsWith('http')) return path;
-    return `http://localhost:8000/storage/${path}`;
-  };
-
-  const handleInputChange = (e) => {
+  const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  // 5. Fungsi Submit API
-  const handleBookingSubmit = async (e) => {
+  const handleCheckout = async (e) => {
     e.preventDefault();
-    
-    if (!userData.id) {
-      alert("Anda harus login terlebih dahulu untuk membuat reservasi.");
-      navigate('/login');
-      return;
-    }
-
-    if (!agreed) {
-      alert("Mohon setujui ketentuan Syariah Hotel terlebih dahulu.");
-      return;
-    }
-
-    setLoading(true);
+    setIsSubmitting(true);
 
     try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        Swal.fire({
+          icon: 'warning',
+          title: 'Akses Ditolak',
+          text: 'Anda harus login terlebih dahulu untuk melakukan pemesanan.',
+          confirmButtonColor: '#c9a255'
+        });
+        navigate('/login');
+        return;
+      }
+
       const payload = {
         user_id: userData.id,
         room_id: id,
         check_in_date: checkIn,
         check_out_date: checkOut,
-        total_price: totalPrice,
-        status: 'Confirmed',
-        guest_name: formData.name, 
-        guest_phone: formData.phone,
-        notes: formData.notes
+        total_rooms: roomsCount,
+        guest_name: formData.guest_name,
+        email: formData.email,
+        phone: formData.phone,
+        special_request: formData.special_request,
+        payment_method: formData.payment_method,
+        total_price: room.price * nights * roomsCount 
       };
 
       const response = await api.post('/reservations', payload);
-
+      
       if (response.data && response.data.success) {
-        alert("Reservasi Berhasil! Menunggu pembayaran saat Check-in.");
-        navigate('/'); // Nanti bisa diubah ke /history jika halamannya sudah dibuat
+        // Pop-up SweetAlert Sukses
+        Swal.fire({
+          icon: 'success',
+          title: 'Pemesanan Berhasil!',
+          html: `Reservasi Anda di <b>Baaraka Syariah Hotel</b> telah terkonfirmasi.<br/>Kami menantikan kedatangan Anda.`,
+          confirmButtonColor: '#0a2e1f',
+          confirmButtonText: 'Kembali ke Beranda',
+          allowOutsideClick: false // Mencegah user menutup dengan klik di luar
+        }).then((result) => {
+          if (result.isConfirmed) {
+            navigate('/'); // Arahkan ke beranda setelah menekan tombol OK
+          }
+        });
       }
     } catch (error) {
-      console.error(error);
-      alert(error.response?.data?.message || "Terjadi kesalahan saat memproses reservasi.");
+      console.error("Error Checkout:", error);
+      // Pop-up SweetAlert Error
+      Swal.fire({
+        icon: 'error',
+        title: 'Pemesanan Gagal',
+        text: error.response?.data?.message || "Terjadi kesalahan saat memproses pesanan Anda.",
+        confirmButtonColor: '#0a2e1f'
+      });
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  // Tampilan Loading saat mengambil data kamar
-  if (isFetchingRoom || !room) {
+  const formatRp = (angka) => new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0 }).format(angka);
+  const formatDate = (dateString) => {
+    if (!dateString) return '-';
+    const options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+    return new Date(dateString).toLocaleDateString('id-ID', options);
+  };
+
+  if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#F8F5F0] flex flex-col justify-center items-center">
+      <div className="min-h-screen flex flex-col justify-center items-center bg-[#F8F5F0]">
         <div className="w-12 h-12 border-4 border-[#c9a255] border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="text-[#0a2e1f] font-bold">Menyiapkan pesanan Anda...</p>
+        <p className="text-[#0a2e1f] font-bold">Menyiapkan rincian pesanan Anda...</p>
       </div>
     );
   }
 
+  const totalPrice = room ? (room.price * nights * roomsCount) : 0;
+
   return (
-    <div className="bg-[#F8F5F0] min-h-screen pb-20 font-inter selection:bg-[#c9a255] selection:text-white pt-24 md:pt-32">
-      <div className="max-w-6xl mx-auto px-4 flex flex-col lg:flex-row gap-6 lg:gap-10">
-        
-        {/* KOLOM KIRI: Form Data Diri & Persetujuan */}
-        <div className="lg:w-2/3 flex flex-col gap-6">
+    <div className="bg-[#F8F5F0] min-h-screen pb-20 font-inter selection:bg-[#c9a255] selection:text-white">
+      {/* Header Minimalis */}
+      <div className="bg-white border-b border-gray-200 sticky top-0 z-50">
+        <div className="max-w-6xl mx-auto px-4 h-20 flex items-center justify-between">
+          <Link to="/rooms" className="flex items-center gap-2 text-gray-500 hover:text-[#0a2e1f] transition-colors font-bold text-sm">
+            <FiArrowLeft className="text-lg" /> Kembali
+          </Link>
+          <div className="font-ivy text-xl font-bold text-[#0a2e1f]">Baaraka Syariah</div>
+          <div className="w-20"></div>
+        </div>
+      </div>
+
+      <div className="max-w-6xl mx-auto px-4 mt-8">
+        <div className="mb-8">
+          <h1 className="text-3xl font-black text-[#0a2e1f] font-ivy tracking-tight">Penyelesaian Reservasi</h1>
+          <p className="text-gray-500 mt-1">Lengkapi data diri Anda untuk mengamankan pesanan ini.</p>
+        </div>
+
+        <div className="flex flex-col lg:flex-row gap-8 items-start">
           
-          <div className="mb-2">
-            <h1 className="font-ivy text-3xl md:text-4xl text-[#0a2e1f] mb-2">Selesaikan Reservasi</h1>
-            <p className="text-gray-500 text-sm">Silakan lengkapi data tamu di bawah ini untuk mengonfirmasi pesanan Anda.</p>
-          </div>
-
-          <form id="booking-form" onSubmit={handleBookingSubmit} className="bg-white rounded-[2rem] p-6 md:p-8 shadow-sm border border-gray-100 flex flex-col gap-8">
-            
-            {/* Informasi Kontak */}
-            <div>
-              <h3 className="text-base font-bold text-[#0a2e1f] mb-5 flex items-center gap-3">
-                <span className="w-7 h-7 rounded-full bg-[#0a2e1f] text-[#c9a255] flex items-center justify-center text-xs">1</span>
-                Informasi Pemesan
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="md:col-span-2">
-                  <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nama Lengkap (Sesuai KTP)</label>
-                  <input 
-                    required 
-                    type="text" 
-                    name="name"
-                    value={formData.name}
-                    onChange={handleInputChange}
-                    className="w-full bg-[#F8F5F0] border border-gray-200 rounded-xl py-3 px-4 text-sm text-[#0a2e1f] focus:outline-none focus:ring-2 focus:ring-[#c9a255]/50 focus:border-[#c9a255] transition-all" 
-                    placeholder="Contoh: Budi Santoso" 
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Email</label>
-                  <input 
-                    required 
-                    type="email" 
-                    name="email"
-                    value={formData.email}
-                    onChange={handleInputChange}
-                    className="w-full bg-[#F8F5F0] border border-gray-200 rounded-xl py-3 px-4 text-sm text-[#0a2e1f] focus:outline-none focus:ring-2 focus:ring-[#c9a255]/50 focus:border-[#c9a255] transition-all" 
-                    placeholder="email@contoh.com" 
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nomor Telepon / WhatsApp</label>
-                  <input 
-                    required 
-                    type="tel" 
-                    name="phone"
-                    value={formData.phone}
-                    onChange={handleInputChange}
-                    className="w-full bg-[#F8F5F0] border border-gray-200 rounded-xl py-3 px-4 text-sm text-[#0a2e1f] focus:outline-none focus:ring-2 focus:ring-[#c9a255]/50 focus:border-[#c9a255] transition-all" 
-                    placeholder="0812xxxxxx" 
-                  />
-                </div>
-              </div>
-            </div>
-
-            <hr className="border-gray-100" />
-
-            {/* Permintaan Khusus */}
-            <div>
-              <h3 className="text-base font-bold text-[#0a2e1f] mb-5 flex items-center gap-3">
-                <span className="w-7 h-7 rounded-full bg-[#0a2e1f] text-[#c9a255] flex items-center justify-center text-xs">2</span>
-                Permintaan Khusus <span className="text-xs text-gray-400 font-normal ml-1 tracking-normal capitalize">(Opsional)</span>
-              </h3>
-              <textarea 
-                rows="2" 
-                name="notes"
-                value={formData.notes}
-                onChange={handleInputChange}
-                className="w-full bg-[#F8F5F0] border border-gray-200 rounded-xl py-3 px-4 text-sm text-[#0a2e1f] focus:outline-none focus:ring-2 focus:ring-[#c9a255]/50 focus:border-[#c9a255] transition-all resize-none" 
-                placeholder="Contoh: Kamar bebas asap rokok, lantai atas, dll..."
-              ></textarea>
-            </div>
-
-            {/* Persetujuan Syariah */}
-            <div className="bg-[#0a2e1f] rounded-2xl p-5 md:p-6 flex gap-4 items-start relative overflow-hidden mt-2">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-[#c9a255]/10 rounded-full blur-2xl"></div>
-              <FiShield className="text-[#c9a255] text-2xl flex-shrink-0 mt-1 relative z-10" />
-              <div className="relative z-10">
-                <h4 className="font-bold text-white text-sm mb-1.5">Ketentuan Hotel Syariah</h4>
-                <p className="text-[13px] text-gray-300 leading-relaxed mb-4">
-                  Baaraka Hotel adalah akomodasi berprinsip Syariah. Pasangan yang menginap dalam satu kamar <strong>wajib menunjukkan bukti nikah sah</strong> (Buku Nikah / KTP beralamat sama) pada saat check-in. Pihak hotel berhak menolak tanpa pengembalian dana jika tamu tidak dapat memenuhi syarat ini.
-                </p>
-                <label className="flex items-start gap-3 cursor-pointer group">
-                  <div className="relative flex items-center justify-center w-5 h-5 flex-shrink-0 mt-0.5">
-                    <input 
-                      type="checkbox" 
-                      className="peer appearance-none w-5 h-5 border-2 border-[#c9a255] rounded flex-shrink-0 checked:bg-[#c9a255] transition-colors cursor-pointer"
-                      checked={agreed}
-                      onChange={() => setAgreed(!agreed)}
-                    />
-                    <FiCheckCircle className="absolute text-[#0a2e1f] text-xs opacity-0 peer-checked:opacity-100 transition-opacity pointer-events-none" />
+          {/* KIRI: Form Pengisian Data */}
+          <div className="w-full lg:w-2/3 flex flex-col gap-6">
+            <div className="bg-white rounded-[2rem] p-6 md:p-8 shadow-sm border border-gray-100">
+              <h3 className="text-lg font-bold text-[#0a2e1f] mb-6 border-b border-gray-100 pb-4">Data Pemesan</h3>
+              
+              <form id="checkout-form" onSubmit={handleCheckout} className="flex flex-col gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nama Lengkap</label>
+                    <div className="relative">
+                      <FiUser className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input type="text" name="guest_name" value={formData.guest_name} onChange={handleChange} required
+                        className="w-full bg-gray-50 border border-gray-200 rounded-xl py-3 pl-10 pr-4 text-sm text-[#0a2e1f] focus:outline-none focus:border-[#c9a255] transition-colors" />
+                    </div>
                   </div>
-                  <span className="text-[13px] text-white/90 group-hover:text-white transition-colors leading-tight">
-                    Saya menyetujui Ketentuan Syariah Hotel dan <Link to="/terms" className="text-[#c9a255] underline">Aturan Pembatalan</Link>.
-                  </span>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Email</label>
+                    <div className="relative">
+                      <FiMail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input type="email" name="email" value={formData.email} onChange={handleChange} required
+                        className="w-full bg-gray-50 border border-gray-200 rounded-xl py-3 pl-10 pr-4 text-sm text-[#0a2e1f] focus:outline-none focus:border-[#c9a255] transition-colors" />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Nomor Telepon / WhatsApp</label>
+                  <div className="relative">
+                    <FiPhone className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input type="tel" name="phone" value={formData.phone} onChange={handleChange} required
+                      className="w-full bg-gray-50 border border-gray-200 rounded-xl py-3 pl-10 pr-4 text-sm text-[#0a2e1f] focus:outline-none focus:border-[#c9a255] transition-colors" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Permintaan Khusus (Opsional)</label>
+                  <textarea name="special_request" value={formData.special_request} onChange={handleChange} rows="3" placeholder="Contoh: Non-smoking room, extra bed..."
+                    className="w-full bg-gray-50 border border-gray-200 rounded-xl p-4 text-sm text-[#0a2e1f] focus:outline-none focus:border-[#c9a255] transition-colors resize-none"></textarea>
+                </div>
+              </form>
+            </div>
+
+            <div className="bg-white rounded-[2rem] p-6 md:p-8 shadow-sm border border-gray-100">
+              <h3 className="text-lg font-bold text-[#0a2e1f] mb-6 border-b border-gray-100 pb-4">Metode Pembayaran</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className={`border-2 rounded-xl p-4 cursor-pointer flex items-start gap-3 transition-colors ${formData.payment_method === 'Transfer Bank' ? 'border-[#c9a255] bg-[#c9a255]/5' : 'border-gray-100 hover:border-gray-200'}`}>
+                  <input type="radio" name="payment_method" value="Transfer Bank" checked={formData.payment_method === 'Transfer Bank'} onChange={handleChange} className="mt-1 text-[#c9a255] focus:ring-[#c9a255]" />
+                  <div>
+                    <div className="font-bold text-[#0a2e1f]">Transfer Bank / Virtual Account</div>
+                    <div className="text-xs text-gray-500 mt-1">BCA, BNI, Mandiri, BRI, BSI</div>
+                  </div>
+                </label>
+                <label className={`border-2 rounded-xl p-4 cursor-pointer flex items-start gap-3 transition-colors ${formData.payment_method === 'Bayar di Hotel' ? 'border-[#c9a255] bg-[#c9a255]/5' : 'border-gray-100 hover:border-gray-200'}`}>
+                  <input type="radio" name="payment_method" value="Bayar di Hotel" checked={formData.payment_method === 'Bayar di Hotel'} onChange={handleChange} className="mt-1 text-[#c9a255] focus:ring-[#c9a255]" />
+                  <div>
+                    <div className="font-bold text-[#0a2e1f]">Bayar di Hotel (Pay at Hotel)</div>
+                    <div className="text-xs text-gray-500 mt-1">Pembayaran tunai / kartu saat Check-in</div>
+                  </div>
                 </label>
               </div>
             </div>
-
-          </form>
-        </div>
-
-        {/* KOLOM KANAN: Ringkasan Pesanan (Sticky) */}
-        <div className="lg:w-1/3">
-          <div className="bg-white rounded-[2rem] p-6 shadow-sm border border-gray-100 sticky top-24">
-            <h3 className="font-ivy text-2xl text-[#0a2e1f] mb-5">Ringkasan Pesanan</h3>
-            
-            {/* Info Kamar */}
-            <div className="flex gap-4 mb-5 pb-5 border-b border-gray-100">
-              <img src={getImageUrl(room.image)} alt={room.name} className="w-16 h-16 rounded-xl object-cover" />
-              <div>
-                <h4 className="font-bold text-[#0a2e1f] text-base">{room.name}</h4>
-                <p className="text-[11px] text-gray-500 mt-0.5">{totalRooms} Kamar • {nights} Malam</p>
-              </div>
-            </div>
-
-            {/* Tanggal */}
-            <div className="grid grid-cols-2 gap-3 mb-5 pb-5 border-b border-gray-100">
-              <div className="bg-[#F8F5F0] p-3 rounded-xl border border-gray-200">
-                <div className="flex items-center gap-1.5 text-[9px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
-                  <FiCalendar className="text-[#c9a255] text-xs" /> Check-in
-                </div>
-                <div className="font-bold text-sm text-[#0a2e1f]">{formatDateIndo(checkIn)}</div>
-                <div className="text-[11px] text-gray-500 mt-0.5">14:00 WIB</div>
-              </div>
-              <div className="bg-[#F8F5F0] p-3 rounded-xl border border-gray-200">
-                <div className="flex items-center gap-1.5 text-[9px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">
-                  <FiCalendar className="text-[#c9a255] text-xs" /> Check-out
-                </div>
-                <div className="font-bold text-sm text-[#0a2e1f]">{formatDateIndo(checkOut)}</div>
-                <div className="text-[11px] text-gray-500 mt-0.5">12:00 WIB</div>
-              </div>
-            </div>
-
-            {/* Rincian Harga */}
-            <div className="flex flex-col gap-2.5 mb-6">
-              <div className="flex justify-between text-[13px] text-gray-600">
-                <span>Tarif Kamar ({nights} Malam)</span>
-                <span>{formatRp(roomPrice * nights * totalRooms)}</span>
-              </div>
-              <div className="flex justify-between text-[13px] text-gray-600">
-                <span>Pajak & Layanan (21%)</span>
-                <span>Termasuk</span>
-              </div>
-              <div className="flex justify-between items-end mt-3 pt-3 border-t border-gray-100">
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Pembayaran</span>
-                <span className="text-xl font-bold text-[#c9a255]">{formatRp(totalPrice)}</span>
-              </div>
-            </div>
-
-            <div className="bg-blue-50 text-blue-800 p-3 rounded-xl border border-blue-100 flex gap-2.5 items-start mb-6">
-              <FiInfo className="text-base flex-shrink-0 mt-0.5" />
-              <p className="text-[11px] leading-relaxed">Sistem belum menyediakan Payment Gateway. Pembayaran penuh dilakukan langsung di meja resepsionis saat Check-in.</p>
-            </div>
-
-            <button 
-              type="submit" 
-              form="booking-form"
-              disabled={loading}
-              className="w-full bg-[#c9a255] hover:bg-[#b5914c] transition-colors text-white font-bold text-[13px] tracking-wide uppercase text-center py-4 rounded-xl shadow-[0_10px_20px_rgba(201,162,85,0.3)] active:scale-95 flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed"
-            >
-              {loading ? (
-                <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-              ) : (
-                "Konfirmasi Pesanan"
-              )}
-            </button>
           </div>
-        </div>
 
+          {/* KANAN: Rincian Pesanan (Sticky) */}
+          <div className="w-full lg:w-1/3">
+            <div className="bg-white rounded-[2rem] shadow-lg shadow-[#0a2e1f]/5 border border-gray-100 overflow-hidden sticky top-28">
+              <div className="h-48 relative">
+                <img src={room?.image ? (room.image.startsWith('http') ? room.image : `http://localhost:8000/storage/${room.image}`) : '/image/room.webp'} alt={room?.name} className="w-full h-full object-cover" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
+                <div className="absolute bottom-4 left-4 text-white">
+                  <span className="text-[10px] font-bold text-[#c9a255] uppercase tracking-widest">{room?.type}</span>
+                  <h3 className="text-xl font-ivy font-bold">{room?.name}</h3>
+                </div>
+              </div>
+
+              <div className="p-6 border-b border-gray-100">
+                <div className="flex justify-between items-center mb-4">
+                  <div className="flex flex-col">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Check-In</span>
+                    <span className="text-sm font-bold text-[#0a2e1f]">{formatDate(checkIn)}</span>
+                    <span className="text-xs text-gray-500 mt-0.5">14:00 WIB</span>
+                  </div>
+                  <div className="h-8 w-[1px] bg-gray-200"></div>
+                  <div className="flex flex-col text-right">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Check-Out</span>
+                    <span className="text-sm font-bold text-[#0a2e1f]">{formatDate(checkOut)}</span>
+                    <span className="text-xs text-gray-500 mt-0.5">12:00 WIB</span>
+                  </div>
+                </div>
+                <div className="bg-[#F8F5F0] rounded-xl p-3 flex justify-around text-xs font-bold text-gray-600">
+                  <span className="flex items-center gap-1.5"><FiMoon className="text-[#c9a255]"/> {nights} Malam</span>
+                  <span className="flex items-center gap-1.5"><FiUser className="text-[#c9a255]"/> {roomsCount} Kamar</span>
+                </div>
+              </div>
+
+              <div className="p-6 bg-gray-50">
+                <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Rincian Biaya</h4>
+                <div className="flex justify-between text-sm mb-2 text-gray-600">
+                  <span>Harga Kamar (x{roomsCount})</span>
+                  <span>Rp {formatRp(room?.price)} /malam</span>
+                </div>
+                <div className="flex justify-between text-sm mb-4 text-gray-600 pb-4 border-b border-gray-200">
+                  <span>Pajak & Layanan</span>
+                  <span className="text-emerald-600 font-bold">Termasuk</span>
+                </div>
+                <div className="flex justify-between items-end mb-6">
+                  <span className="text-sm font-bold text-[#0a2e1f]">Total Pembayaran</span>
+                  <span className="text-2xl font-black text-[#c9a255] tracking-tight">Rp {formatRp(totalPrice)}</span>
+                </div>
+
+                <button 
+                  type="submit" 
+                  form="checkout-form"
+                  disabled={isSubmitting}
+                  className="w-full bg-[#0a2e1f] hover:bg-[#061d13] text-white font-bold py-4 rounded-xl uppercase tracking-wide text-sm transition-all shadow-[0_10px_20px_rgba(10,46,31,0.2)] active:scale-95 disabled:opacity-70 flex justify-center items-center gap-2"
+                >
+                  {isSubmitting ? (
+                    <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                  ) : (
+                    <><FiCheckCircle className="text-lg"/> Konfirmasi Pesanan</>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
       </div>
     </div>
   );

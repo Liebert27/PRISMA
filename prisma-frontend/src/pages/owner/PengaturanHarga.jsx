@@ -1,182 +1,296 @@
-import React, { useState } from 'react';
-import { FiTag, FiEdit3, FiX, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
+import React, { useState, useEffect } from 'react';
+import { FiDollarSign, FiEdit3, FiX, FiSave, FiSearch, FiTrendingUp, FiArrowRight, FiLayers } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
+import api from '../../api/axios';
 
 const PengaturanHarga = () => {
-  // Dummy Data: Daftar Kamar dan Harga
-  const [rooms, setRooms] = useState([
-    { id: 1, code: 'RM-001', name: 'Junior Suite', type: 'Suite', price: 3200000 },
-    { id: 2, code: 'RM-002', name: 'Grand Deluxe', type: 'Deluxe', price: 1500000 },
-    { id: 3, code: 'RM-003', name: 'Deluxe Room', type: 'Deluxe', price: 850000 },
-    { id: 4, code: 'RM-004', name: 'Superior Room', type: 'Standard', price: 650000 },
-    { id: 5, code: 'RM-005', name: 'Standard Room', type: 'Standard', price: 450000 },
-  ]);
+  const [rooms, setRooms] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
 
+  // State untuk Modal Edit Harga Massal
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedRoom, setSelectedRoom] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState(null);
   const [newPrice, setNewPrice] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const formatRp = (angka) => {
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(angka);
+  // Mengambil Data Kamar
+  const fetchRooms = async () => {
+    try {
+      setIsLoading(true);
+      const response = await api.get('/rooms');
+      if (response.data && response.data.success) {
+        setRooms(response.data.data);
+      } else if (Array.isArray(response.data)) {
+        setRooms(response.data);
+      }
+    } catch (error) {
+      console.error("Gagal mengambil data kamar:", error);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleOpenModal = (room) => {
-    setSelectedRoom(room);
-    setNewPrice(room.price);
+  useEffect(() => {
+    fetchRooms();
+  }, []);
+
+  const formatRp = (angka) => {
+    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(angka || 0);
+  };
+
+  // Grouping Data Berdasarkan Kategori (Nama Kamar)
+  const groupedCategories = Object.values(rooms.reduce((acc, room) => {
+    if (!acc[room.name]) {
+      acc[room.name] = { 
+        name: room.name, 
+        type: room.type, 
+        price: room.price, 
+        total_units: 1 
+      };
+    } else {
+      acc[room.name].total_units += 1;
+    }
+    return acc;
+  }, {}));
+
+  // Kalkulasi Metrik
+  const avgPrice = groupedCategories.length > 0 ? groupedCategories.reduce((sum, c) => sum + Number(c.price || 0), 0) / groupedCategories.length : 0;
+  const highestPrice = groupedCategories.length > 0 ? Math.max(...groupedCategories.map(c => Number(c.price || 0))) : 0;
+
+  // Membuka Modal
+  const handleEditClick = (category) => {
+    setSelectedCategory(category);
+    setNewPrice(category.price || '');
     setIsModalOpen(true);
   };
 
-  const handleSavePrice = (e) => {
+  // Menyimpan Harga Baru (Mass Update)
+  const handleSavePrice = async (e) => {
     e.preventDefault();
-    if (newPrice <= 0) {
-      alert("Nominal harga tidak valid!");
-      return;
-    }
+    if (!selectedCategory) return;
+    setIsSubmitting(true);
 
-    // Mengubah harga di state (Simulasi simpan ke database)
-    setRooms(rooms.map(r => r.id === selectedRoom.id ? { ...r, price: parseInt(newPrice) } : r));
-    setIsModalOpen(false);
-    
-    // Tampilkan notifikasi sukses sementara
-    alert(`Harga untuk tipe ${selectedRoom.name} berhasil diperbarui menjadi ${formatRp(newPrice)}`);
+    try {
+      await api.put('/rooms/bulk-price', {
+        name: selectedCategory.name,
+        price: newPrice
+      });
+
+      alert(`Tarif untuk kategori ${selectedCategory.name} berhasil diperbarui menjadi ${formatRp(newPrice)}`);
+      setIsModalOpen(false);
+      fetchRooms(); // Refresh data
+    } catch (error) {
+      console.error(error);
+      alert(error.response?.data?.message || "Gagal memperbarui harga kamar.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
+  // Filter Pencarian
+  const filteredCategories = groupedCategories.filter(c => 
+    c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    c.type.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
   return (
-    <div className="pb-12 font-inter">
+    <div className="pb-12 font-inter animate-[fadeIn_0.3s_ease-out]">
       {/* --- CONTENT HEADER --- */}
       <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-800 tracking-tight flex items-center gap-2 mb-1">
-            <FiTag className="text-amber-500" /> Pengaturan Harga Kamar
+          <h1 className="text-2xl font-black text-slate-800 tracking-tight flex items-center gap-2 mb-1 font-ivy">
+            <FiDollarSign className="text-amber-500" /> Strategi Tarif
           </h1>
-          <p className="text-sm text-slate-500">Kelola dan sesuaikan tarif dasar sewa kamar secara real-time.</p>
+          <p className="text-sm text-slate-500">Penyesuaian tarif massal berdasarkan kategori inventaris.</p>
         </div>
         <ol className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-widest mt-2 md:mt-0">
           <li><Link to="/owner" className="text-amber-500 hover:text-slate-800 transition-colors">Dashboard</Link></li>
           <li>/</li>
-          <li className="text-slate-500">Harga Kamar</li>
+          <li className="text-slate-500">Tarif Kamar</li>
         </ol>
       </div>
 
-      {/* --- ALERT INFO --- */}
-      <div className="bg-amber-50 border border-amber-200 rounded-[1.5rem] p-5 mb-8 flex items-start gap-4 shadow-sm">
-        <div className="bg-amber-100 p-2 rounded-xl flex-shrink-0">
-          <FiAlertCircle className="text-amber-600 text-xl" />
+      {/* --- WIDGET METRIK HARGA --- */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        <div className="bg-[#1e293b] rounded-[1.5rem] p-6 shadow-lg shadow-slate-800/10 relative overflow-hidden group">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-bl-[100%] z-0 transition-transform group-hover:scale-110"></div>
+          <div className="relative z-10">
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1">Rata-Rata Tarif Hotel</p>
+            <h3 className="text-3xl font-black text-amber-400 tracking-tight">
+              {isLoading ? '...' : formatRp(avgPrice)} <span className="text-sm font-medium text-slate-400 font-inter">/ malam</span>
+            </h3>
+          </div>
+          <div className="absolute bottom-6 right-6 text-white/10 text-5xl z-0 group-hover:scale-110 transition-transform duration-500">
+            <FiTrendingUp />
+          </div>
         </div>
-        <p className="text-sm text-amber-800 leading-relaxed">
-          <strong className="font-bold">Perhatian:</strong> Perubahan harga yang Anda lakukan di sini akan langsung berlaku untuk semua tamu yang melakukan pemesanan (booking) baru melalui sistem. Tagihan reservasi yang sudah dibuat sebelumnya tidak akan terpengaruh.
-        </p>
+
+        <div className="bg-white border border-slate-100 rounded-[1.5rem] p-6 shadow-sm flex items-center justify-between group hover:shadow-md transition-shadow">
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-1">Tarif Tertinggi (Premium)</p>
+            <h3 className="text-3xl font-black text-slate-800 tracking-tight">
+              {isLoading ? '-' : formatRp(highestPrice)}
+            </h3>
+          </div>
+          <div className="w-14 h-14 rounded-2xl bg-amber-50 flex items-center justify-center text-amber-500 text-2xl group-hover:scale-110 transition-transform">
+            <FiDollarSign />
+          </div>
+        </div>
       </div>
 
-      {/* --- GRID DAFTAR KAMAR --- */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {rooms.map((room) => (
-          <div key={room.id} className="bg-white rounded-[1.5rem] shadow-sm border border-slate-100 p-6 flex flex-col justify-between hover:shadow-lg transition-all group relative overflow-hidden h-[180px]">
+      {/* --- TABEL KATEGORI HARGA --- */}
+      <div className="bg-white rounded-[1.5rem] shadow-sm border border-slate-100 overflow-hidden">
+        
+        {/* Search Bar */}
+        <div className="p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row justify-between items-center gap-4">
+          <h3 className="font-bold text-slate-800 w-full sm:w-auto">Master Data Kategori</h3>
+          <div className="relative w-full sm:w-72">
+            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+              <FiSearch className="text-slate-400 text-lg" />
+            </div>
+            <input 
+              type="text" 
+              placeholder="Cari Kategori..." 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-11 pr-4 py-2.5 text-sm text-slate-800 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition-all bg-white shadow-sm"
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto p-0">
+          <table className="w-full text-left border-collapse whitespace-nowrap">
+            <thead>
+              <tr className="bg-white text-slate-400 text-[11px] uppercase tracking-widest border-b border-slate-100">
+                <th className="px-6 py-5 font-bold">Kategori & Tipe</th>
+                <th className="px-6 py-5 font-bold text-center">Distribusi Unit</th>
+                <th className="px-6 py-5 font-bold text-right">Tarif Dasar (Rp)</th>
+                <th className="px-6 py-5 font-bold text-center">Tindakan</th>
+              </tr>
+            </thead>
+            <tbody className="text-sm text-slate-600 divide-y divide-slate-50">
+              {isLoading ? (
+                <tr>
+                  <td colSpan="4" className="text-center py-12">
+                    <div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+                    <p className="text-slate-500 text-sm font-medium">Memuat data kategori kamar...</p>
+                  </td>
+                </tr>
+              ) : filteredCategories.length === 0 ? (
+                <tr>
+                  <td colSpan="4" className="text-center py-12 text-slate-500 font-medium">
+                    Tidak ada kategori yang sesuai dengan pencarian.
+                  </td>
+                </tr>
+              ) : (
+                filteredCategories.map((category, index) => (
+                  <tr key={index} className="hover:bg-slate-50/80 transition-colors group">
+                    <td className="px-6 py-4">
+                      <span className="block text-[10px] font-bold text-amber-500 uppercase tracking-widest mb-0.5">{category.type}</span>
+                      <span className="font-bold text-slate-700 text-base">{category.name}</span>
+                    </td>
+                    <td className="px-6 py-4 text-center">
+                      <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-600 px-3 py-1 rounded-lg font-bold">
+                        <FiLayers /> {category.total_units} Unit
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-right">
+                      <span className="font-black text-slate-800 text-lg">{formatRp(category.price)}</span>
+                    </td>
+                    <td className="px-6 py-4 text-center">
+                      <button 
+                        onClick={() => handleEditClick(category)}
+                        className="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-800 text-slate-600 hover:text-amber-400 px-4 py-2 rounded-lg text-xs font-bold transition-colors shadow-sm"
+                      >
+                        <FiEdit3 /> Sesuaikan Harga
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* --- MODAL EDIT HARGA (RESTORED UI) --- */}
+      {isModalOpen && selectedCategory && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-sm" onClick={() => !isSubmitting && setIsModalOpen(false)}></div>
+          
+          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md relative z-10 animate-[slideUp_0.2s_ease-out] flex flex-col overflow-hidden border border-slate-100">
             
-            {/* Watermark Tipis di Background */}
-            <div className="absolute -bottom-6 -right-4 text-7xl text-slate-50 opacity-[0.03] group-hover:scale-110 group-hover:-rotate-6 transition-transform duration-500 pointer-events-none">
-              <FiTag />
-            </div>
-
-            <div className="relative z-10">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
-                {room.type} • {room.code}
-              </span>
-              <h3 className="text-xl font-black text-slate-800 leading-tight group-hover:text-amber-500 transition-colors">
-                {room.name}
-              </h3>
-            </div>
-
-            <div className="relative z-10 flex items-end justify-between mt-auto pt-4 border-t border-slate-50">
+            {/* Header Modal */}
+            <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-start bg-white">
               <div>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-0.5">Tarif Per Malam</p>
-                <p className="text-2xl font-black text-slate-800 tracking-tight">{formatRp(room.price)}</p>
+                <span className="inline-block px-2.5 py-1 bg-amber-100 text-amber-700 text-[10px] font-bold uppercase tracking-widest rounded-md mb-2">
+                  Penyesuaian Tarif Massal
+                </span>
+                <h2 className="text-2xl font-black text-slate-800 font-ivy">{selectedCategory.name}</h2>
+                <p className="text-xs text-slate-500 font-medium mt-1">Modifikasi {selectedCategory.total_units} unit ({selectedCategory.type}) secara sinkron.</p>
               </div>
               <button 
-                onClick={() => handleOpenModal(room)}
-                className="w-12 h-12 rounded-2xl bg-slate-50 text-slate-400 hover:bg-amber-500 hover:text-white flex items-center justify-center transition-all shadow-sm active:scale-95"
-                title="Ubah Harga"
-              >
-                <FiEdit3 className="text-xl" />
-              </button>
-            </div>
-            
-          </div>
-        ))}
-      </div>
-
-      {/* --- MODAL EDIT HARGA --- */}
-      {isModalOpen && selectedRoom && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          {/* Backdrop */}
-          <div 
-            className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-            onClick={() => setIsModalOpen(false)}
-          ></div>
-          
-          <div className="bg-white w-full max-w-md rounded-[2rem] shadow-2xl relative z-10 animate-[slideUp_0.2s_ease-out] overflow-hidden flex flex-col">
-            
-            {/* Modal Header */}
-            <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center bg-white">
-              <h3 className="text-lg font-black text-slate-800 flex items-center gap-2">
-                <FiTag className="text-amber-500" /> Ubah Tarif Kamar
-              </h3>
-              <button 
-                onClick={() => setIsModalOpen(false)} 
-                className="w-8 h-8 rounded-full bg-slate-50 hover:bg-rose-50 text-slate-400 hover:text-rose-500 flex items-center justify-center transition-colors"
+                onClick={() => setIsModalOpen(false)}
+                disabled={isSubmitting}
+                className="w-8 h-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors flex items-center justify-center disabled:opacity-50"
               >
                 <FiX className="text-lg" />
               </button>
             </div>
             
-            {/* Modal Body */}
-            <form onSubmit={handleSavePrice} className="p-8 bg-slate-50/50">
-              
-              <div className="mb-6 p-5 bg-white rounded-[1rem] border border-slate-100 shadow-sm flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-500 text-xl font-bold">
-                  {selectedRoom.name.charAt(0)}
+            {/* Body Modal */}
+            <div className="p-8 bg-slate-50/50">
+              <form id="price-form" onSubmit={handleSavePrice} className="flex flex-col gap-6">
+                
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Tarif Lama</span>
+                  <span className="font-bold text-slate-400 line-through decoration-slate-300">{formatRp(selectedCategory.price)}</span>
                 </div>
+
                 <div>
-                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Tipe Kamar</p>
-                  <p className="font-black text-slate-800 text-base">{selectedRoom.name} <span className="text-slate-400 font-medium text-xs">({selectedRoom.type})</span></p>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2">Masukkan Tarif Baru (Rp)</label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">Rp</span>
+                    <input 
+                      type="number" 
+                      min="0"
+                      value={newPrice}
+                      onChange={(e) => setNewPrice(e.target.value)}
+                      required 
+                      autoFocus
+                      className="w-full pl-12 pr-4 py-4 bg-white border-2 border-slate-200 rounded-xl focus:outline-none focus:border-amber-500 text-xl font-black text-slate-800 transition-colors shadow-inner" 
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-2 flex items-center gap-1 leading-tight">
+                    <FiArrowRight className="text-amber-500 shrink-0"/> Tarif baru akan langsung aktif dan berlaku untuk seluruh unit di kategori ini.
+                  </p>
                 </div>
-              </div>
 
-              <div className="mb-6">
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2">
-                  Nominal Harga Baru (Rp)
-                </label>
-                <div className="relative">
-                  <span className="absolute left-4 top-3.5 text-slate-400 font-bold">Rp</span>
-                  <input 
-                    type="number" 
-                    required
-                    min="10000"
-                    step="1000"
-                    value={newPrice}
-                    onChange={(e) => setNewPrice(e.target.value)}
-                    className="w-full pl-12 pr-4 py-3.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-lg font-black text-slate-800 transition-all shadow-sm"
-                  />
-                </div>
-              </div>
+              </form>
+            </div>
+            
+            {/* Footer Modal */}
+            <div className="px-8 py-5 border-t border-slate-100 bg-white flex justify-end gap-3">
+              <button 
+                type="button" 
+                onClick={() => setIsModalOpen(false)} 
+                disabled={isSubmitting}
+                className="px-6 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-xl text-sm font-bold transition-colors disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button 
+                type="submit" 
+                form="price-form" 
+                disabled={isSubmitting || newPrice === '' || newPrice === selectedCategory.price?.toString()}
+                className="px-8 py-3 bg-[#1e293b] hover:bg-black text-amber-400 rounded-xl text-sm font-bold shadow-lg shadow-slate-800/20 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                {isSubmitting ? <span className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin"></span> : <FiSave />}
+                Terapkan Harga Baru
+              </button>
+            </div>
 
-              <div className="flex gap-3 mt-8">
-                <button 
-                  type="button" 
-                  onClick={() => setIsModalOpen(false)} 
-                  className="w-1/3 py-3.5 bg-white border border-slate-200 text-slate-600 font-bold rounded-xl hover:bg-slate-50 transition-colors text-sm"
-                >
-                  Batal
-                </button>
-                <button 
-                  type="submit" 
-                  className="w-2/3 py-3.5 bg-amber-500 text-white font-bold rounded-xl hover:bg-amber-600 shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all active:scale-95 text-sm uppercase tracking-wide"
-                >
-                  <FiCheckCircle className="text-lg" /> Simpan Harga
-                </button>
-              </div>
-
-            </form>
           </div>
         </div>
       )}

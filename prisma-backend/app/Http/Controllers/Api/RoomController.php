@@ -152,4 +152,21 @@ class RoomController extends Controller
             'message' => 'Kamar berhasil dihapus'
         ], 200);
     }
+
+    public function updateBulkPrice(Request $request)
+{
+    $request->validate([
+        'name' => 'required|string',
+        'price' => 'required|numeric|min:0'
+    ]);
+
+    // Update seluruh ruangan dengan kriteria nama yang sama
+    $updatedCount = \App\Models\Room::where('name', $request->name)
+        ->update(['price' => $request->price]);
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Tarif untuk ' . $updatedCount . ' unit ' . $request->name . ' berhasil disinkronisasi.'
+    ]);
+}
 }

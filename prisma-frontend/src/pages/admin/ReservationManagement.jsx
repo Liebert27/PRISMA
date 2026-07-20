@@ -1,18 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { 
   FiPlus, FiSearch, FiCheckCircle, FiClock, 
-  FiMapPin, FiX, FiUser, FiCalendar, FiCreditCard 
+  FiMapPin, FiX, FiUser, FiCalendar, FiCreditCard, FiEdit 
 } from 'react-icons/fi';
+import Swal from 'sweetalert2';
 import api from '../../api/axios';
 
 const ReservationManagement = () => {
   const [reservations, setReservations] = useState([]);
-  const [rooms, setRooms] = useState([]); // Untuk form Walk-in
+  const [rooms, setRooms] = useState([]); 
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
 
-  // State Modal Walk-in
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newRes, setNewRes] = useState({
@@ -26,15 +26,13 @@ const ReservationManagement = () => {
   const fetchData = async () => {
     try {
       setIsLoading(true);
-      // Ambil data reservasi
       const resData = await api.get('/reservations');
       if (resData.data && resData.data.success) {
-        setReservations(resData.data.data.sort((a, b) => b.id - a.id)); // Urutkan terbaru
+        setReservations(resData.data.data.sort((a, b) => b.id - a.id));
       } else if (Array.isArray(resData.data)) {
         setReservations(resData.data.sort((a, b) => b.id - a.id));
       }
 
-      // Ambil data kamar (untuk modal walk-in)
       const roomData = await api.get('/rooms');
       if (roomData.data && roomData.data.success) {
         setRooms(roomData.data.data);
@@ -60,16 +58,55 @@ const ReservationManagement = () => {
   };
 
   const getStatusBadge = (status) => {
-    switch (status) {
-      case 'Confirmed': return <span className="bg-emerald-50 text-emerald-600 border border-emerald-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiCheckCircle /> Confirmed</span>;
-      case 'Pending': return <span className="bg-amber-50 text-amber-600 border border-amber-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiClock /> Pending</span>;
-      case 'Checked-in': return <span className="bg-blue-50 text-blue-600 border border-blue-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiMapPin /> In-House</span>;
-      case 'Completed': return <span className="bg-gray-100 text-gray-600 border border-gray-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiCheckCircle /> Selesai</span>;
+    const s = status ? status.toLowerCase() : '';
+    switch (s) {
+      case 'confirmed': return <span className="bg-emerald-50 text-emerald-600 border border-emerald-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiCheckCircle /> Confirmed</span>;
+      case 'pending': return <span className="bg-amber-50 text-amber-600 border border-amber-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiClock /> Pending</span>;
+      case 'checked_in': return <span className="bg-blue-50 text-blue-600 border border-blue-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiMapPin /> In-House</span>;
+      case 'completed': 
+      case 'checked_out': return <span className="bg-gray-100 text-gray-600 border border-gray-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiCheckCircle /> Selesai</span>;
+      case 'canceled': 
+      case 'cancelled': return <span className="bg-rose-50 text-rose-600 border border-rose-200 px-2 py-1 rounded text-[10px] font-bold flex items-center gap-1 w-fit"><FiX /> Batal</span>;
       default: return <span className="bg-gray-100 text-gray-600 px-2 py-1 rounded text-[10px] font-bold">{status}</span>;
     }
   };
 
-  // Filter Logika
+  const handleStatusChange = (id, currentStatus) => {
+    Swal.fire({
+      title: 'Ubah Status Reservasi',
+      input: 'select',
+      inputOptions: {
+        'Pending': 'Pending',
+        'Confirmed': 'Confirmed',
+        'Checked_In': 'In-House (Checked-In)',
+        'Completed': 'Selesai (Completed)',
+        'Cancelled': 'Batal (Cancelled)'      
+      },
+      inputValue: currentStatus,
+      showCancelButton: true,
+      confirmButtonColor: '#0a2e1f',
+      cancelButtonColor: '#94a3b8',
+      confirmButtonText: 'Simpan Perubahan',
+      cancelButtonText: 'Batal'
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          await api.put(`/reservations/${id}`, { status: result.value });
+          Swal.fire({
+            icon: 'success',
+            title: 'Berhasil!',
+            text: 'Status reservasi telah diperbarui.',
+            confirmButtonColor: '#0a2e1f'
+          });
+          fetchData(); 
+        } catch (error) {
+          console.error(error);
+          Swal.fire('Gagal!', error.response?.data?.message || 'Terjadi kesalahan saat mengubah status.', 'error');
+        }
+      }
+    });
+  };
+
   const filteredReservations = reservations.filter(res => {
     const matchStatus = statusFilter === 'All' || res.status === statusFilter;
     const matchSearch = (res.guest_name || res.user?.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -77,12 +114,10 @@ const ReservationManagement = () => {
     return matchStatus && matchSearch;
   });
 
-  // Handler Submit Form Walk-in
   const handleWalkInSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
 
-    // Cari harga kamar terpilih untuk kalkulasi
     const selectedRoom = rooms.find(r => r.id === parseInt(newRes.room_id));
     let totalPrice = 0;
     if (selectedRoom && newRes.check_in_date && newRes.check_out_date) {
@@ -93,13 +128,12 @@ const ReservationManagement = () => {
     }
 
     const payload = {
-      // Untuk walk-in, user_id bisa null atau pakai ID khusus admin (tergantung backend)
       user_id: JSON.parse(localStorage.getItem('user_data'))?.id || 1, 
       room_id: newRes.room_id,
       check_in_date: newRes.check_in_date,
       check_out_date: newRes.check_out_date,
       total_price: totalPrice,
-      status: 'Confirmed', // Walk-in otomatis confirmed
+      status: 'Confirmed', 
       guest_name: newRes.guest_name,
       guest_phone: newRes.guest_phone,
       notes: 'Reservasi Offline (Walk-in)'
@@ -107,39 +141,44 @@ const ReservationManagement = () => {
 
     try {
       await api.post('/reservations', payload);
-      alert("Reservasi Offline berhasil ditambahkan!");
+      Swal.fire({
+        icon: 'success',
+        title: 'Walk-in Berhasil!',
+        text: 'Reservasi offline berhasil ditambahkan.',
+        confirmButtonColor: '#0a2e1f'
+      });
       setIsModalOpen(false);
       setNewRes({ guest_name: '', guest_phone: '', room_id: '', check_in_date: '', check_out_date: '' });
-      fetchData(); // Refresh data tabel
+      fetchData(); 
     } catch (error) {
       console.error(error);
-      alert(error.response?.data?.message || "Gagal memproses reservasi.");
+      Swal.fire('Gagal!', error.response?.data?.message || "Gagal memproses reservasi walk-in.", 'error');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="pb-12">
+    <div className="pb-12 animate-[fadeIn_0.3s_ease-out]">
       
       {/* HEADER */}
       <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-gray-800 tracking-tight">Manajemen Reservasi</h1>
-          <p className="text-sm text-gray-500 mt-1">Pantau pesanan masuk dan kelola tamu walk-in (offline).</p>
+          <h1 className="text-2xl font-black text-gray-800 tracking-tight font-ivy">Manajemen Reservasi</h1>
+          <p className="text-sm text-gray-500 mt-1">Pantau pesanan masuk dan kelola status tamu.</p>
         </div>
         <button 
           onClick={() => setIsModalOpen(true)}
           className="bg-[#0a2e1f] hover:bg-[#061d13] text-white px-5 py-3 rounded-xl text-sm font-bold shadow-lg shadow-[#0a2e1f]/30 flex items-center justify-center gap-2 transition-all active:scale-95"
         >
-          <FiPlus className="text-[#c9a255] text-lg" /> Tambah Reservasi (Walk-in)
+          <FiPlus className="text-[#c9a255] text-lg" /> Tambah Walk-in
         </button>
       </div>
 
       {/* FILTER & SEARCH */}
       <div className="bg-white p-4 rounded-[1.5rem] shadow-sm border border-gray-100 mb-6 flex flex-col md:flex-row gap-4 justify-between items-center">
         <div className="flex gap-2 overflow-x-auto w-full md:w-auto scrollbar-hide">
-          {['All', 'Confirmed', 'Checked-in', 'Completed'].map((status) => (
+          {['All', 'Pending', 'Confirmed', 'Checked_In', 'Completed', 'Cancelled'].map((status) => (
             <button
               key={status}
               onClick={() => setStatusFilter(status)}
@@ -149,7 +188,7 @@ const ReservationManagement = () => {
                   : 'bg-gray-50 text-gray-500 hover:bg-gray-100'
               }`}
             >
-              {status === 'All' ? 'Semua Status' : status}
+              {status === 'All' ? 'Semua Status' : status.replace('_', '-')}
             </button>
           ))}
         </div>
@@ -174,23 +213,24 @@ const ReservationManagement = () => {
               <tr className="bg-gray-50 border-b border-gray-100">
                 <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">ID Pesanan</th>
                 <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Tamu</th>
-                <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Kamar</th>
+                <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Akomodasi / Kamar</th>
                 <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Tanggal (In - Out)</th>
                 <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Total Harga</th>
                 <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Status</th>
+                <th className="p-4 text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap text-center">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan="6" className="text-center py-12">
+                  <td colSpan="7" className="text-center py-12">
                     <div className="w-8 h-8 border-4 border-[#c9a255] border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
                     <p className="text-gray-500 text-sm">Memuat data reservasi...</p>
                   </td>
                 </tr>
               ) : filteredReservations.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="text-center py-12 text-gray-500 text-sm">
+                  <td colSpan="7" className="text-center py-12 text-gray-500 text-sm">
                     Tidak ada data reservasi yang sesuai.
                   </td>
                 </tr>
@@ -200,19 +240,34 @@ const ReservationManagement = () => {
                     <td className="p-4 font-bold text-[#0a2e1f] text-sm whitespace-nowrap">INV-{res.id}</td>
                     <td className="p-4">
                       <div className="font-bold text-sm text-gray-800">{res.guest_name || res.user?.name || 'Tamu'}</div>
-                      <div className="text-[10px] text-gray-500">{res.guest_phone || '-'}</div>
+                      <div className="text-[10px] text-gray-500">{res.guest_phone || res.user?.email || '-'}</div>
                     </td>
+                    
+                    {/* --- PEMBARUAN KOLOM KAMAR --- */}
                     <td className="p-4">
-                      <span className="bg-gray-100 px-2 py-1 rounded text-xs font-medium text-gray-700 whitespace-nowrap">
-                        {res.room?.name || 'Kamar'}
+                      <div className="font-bold text-sm text-[#0a2e1f] whitespace-nowrap">
+                        {res.room?.name || 'Tipe Kamar'}
+                      </div>
+                      <span className="inline-block mt-1 bg-[#c9a255]/10 text-[#c9a255] border border-[#c9a255]/20 px-2 py-0.5 rounded text-[10px] font-bold tracking-widest uppercase whitespace-nowrap">
+                        NO. RUANGAN: {res.room?.room_number || res.room_id || '-'}
                       </span>
                     </td>
+
                     <td className="p-4 text-xs text-gray-600 whitespace-nowrap">
                       <div className="font-bold text-[#0a2e1f]">{formatDateIndo(res.check_in_date)}</div>
                       <div className="text-gray-400 text-[10px]">s/d {formatDateIndo(res.check_out_date)}</div>
                     </td>
                     <td className="p-4 font-bold text-sm text-[#c9a255] whitespace-nowrap">{formatRp(res.total_price)}</td>
                     <td className="p-4">{getStatusBadge(res.status)}</td>
+                    
+                    <td className="p-4 text-center">
+                      <button 
+                        onClick={() => handleStatusChange(res.id, res.status)}
+                        className="bg-[#0a2e1f]/5 text-[#0a2e1f] hover:bg-[#0a2e1f] hover:text-[#c9a255] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 mx-auto border border-[#0a2e1f]/10"
+                      >
+                        <FiEdit /> Ubah Status
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -253,12 +308,15 @@ const ReservationManagement = () => {
                 </div>
               </div>
 
+              {/* --- PEMBARUAN DROPDOWN PILIH KAMAR WALK-IN --- */}
               <div>
-                <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Pilih Kamar <span className="text-rose-500">*</span></label>
+                <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">Pilih Kamar Fisik <span className="text-rose-500">*</span></label>
                 <select required value={newRes.room_id} onChange={(e) => setNewRes({...newRes, room_id: e.target.value})} className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-[#c9a255] cursor-pointer">
                   <option value="">-- Pilih Kamar Tersedia --</option>
                   {rooms.filter(r => r.status === 'Tersedia' || r.status === 'Ready').map(room => (
-                    <option key={room.id} value={room.id}>{room.name} (Rp {formatRp(room.price).replace('Rp', '')}/mlm)</option>
+                    <option key={room.id} value={room.id}>
+                      Pintu {room.room_number || room.id} - {room.name} (Rp {formatRp(room.price).replace('Rp', '')}/malam)
+                    </option>
                   ))}
                 </select>
               </div>

@@ -15,6 +15,8 @@ import OwnerLayout from './layout/OwnerLayout';
 import DevCreateUser from './pages/admin/DevCreateUser';
 import AvailableRooms from './pages/tamu-hotel/AvailableRooms';
 import GuestHistory from './pages/tamu-hotel/GuestHistory';
+import CheckoutSuccess from './pages/tamu-hotel/CheckoutSuccess';
+import CheckInOut from './pages/admin/CheckInOut';
 
 // Lazy Load Pages (Publik & Tamu)
 const Home = lazy(() => import('./pages/tamu-hotel/home'));
@@ -99,10 +101,11 @@ function App() {
               2. RUTE TAMU (Harus Login sebagai Guest)
               ========================================= */}
           <Route element={<ProtectedRoute allowedRoles={['guest']} />}>
-            <Route path="/checkout" element={<Checkout />} /> 
+            <Route path="/checkout/:id" element={<Checkout />} /> 
             <Route path="/history" element={<GuestHistory />} />
             <Route path="/guest/profile" element={<GuestProfile />} />
             <Route path="/guest/reservations" element={<History />} /> {/* Arahkan ke history */}
+            <Route path="/success" element={<CheckoutSuccess />} />
           </Route>
         </Route>
 
@@ -115,6 +118,7 @@ function App() {
             <Route path="/admin/reservasi" element={<Suspense fallback={<PageLoader />}><ReservationManagement /></Suspense>} />
             <Route path="/admin/kamar" element={<Suspense fallback={<PageLoader />}><RoomManagement /></Suspense>} />
             <Route path="/admin/tamu" element={<Suspense fallback={<PageLoader />}><GuestManagement /></Suspense>} />
+            <Route path="/admin/frontdesk" element={<CheckInOut />} />
           </Route>
         </Route>
 

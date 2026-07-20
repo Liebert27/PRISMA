@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   FiClock, FiCheckCircle, FiFileText, FiX, FiCalendar, 
-  FiMapPin, FiBox, FiArrowLeft, FiLogOut 
+  FiMapPin, FiBox, FiArrowLeft, FiLogOut, FiXCircle 
 } from 'react-icons/fi';
+import Swal from 'sweetalert2'; 
 import api from '../../api/axios';
 
 const GuestHistory = () => {
@@ -20,35 +21,44 @@ const GuestHistory = () => {
     return saved ? JSON.parse(saved) : null;
   });
 
+  // Dipisahkan agar bisa dipanggil ulang setelah cancel/reschedule
+  const fetchHistory = useCallback(async () => {
+    if (!userData || !userData.id) return;
+    try {
+      // Kita tarik datanya (bisa saja dari endpoint umum)
+      const response = await api.get('/reservations');
+      
+      let allData = [];
+      if (response.data && response.data.success) {
+        allData = response.data.data;
+      } else if (Array.isArray(response.data)) {
+        allData = response.data;
+      }
+
+      // --- KUNCI PERBAIKAN: FILTER DATA DI FRONTEND ---
+      // Hanya ambil reservasi yang user_id-nya persis sama dengan ID pengguna yang sedang login
+      const myReservations = allData.filter(res => res.user_id === userData.id);
+      
+      const sortedData = myReservations.sort((a, b) => b.id - a.id);
+      setReservations(sortedData);
+
+    } catch (error) {
+      console.error("Gagal mengambil riwayat pesanan:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userData]);
+
   useEffect(() => {
-    // 2. Cek apakah userData ada dan memiliki ID
     if (!userData || !userData.id) {
       alert("Sesi Anda telah berakhir. Silakan login kembali.");
       navigate('/');
       return;
     }
-
-    const fetchHistory = async () => {
-      try {
-        setIsLoading(true);
-        const response = await api.get(`/reservations?user_id=${userData.id}`);
-        
-        if (response.data && response.data.success) {
-          const sortedData = response.data.data.sort((a, b) => b.id - a.id);
-          setReservations(sortedData);
-        } else if (Array.isArray(response.data)) {
-          const sortedData = response.data.sort((a, b) => b.id - a.id);
-          setReservations(sortedData);
-        }
-      } catch (error) {
-        console.error("Gagal mengambil riwayat pesanan:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
+    
+    setIsLoading(true);
     fetchHistory();
-  }, [navigate, userData?.id]);
+  }, [navigate, userData, fetchHistory]);
 
   const formatRp = (angka) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(angka);
@@ -62,18 +72,103 @@ const GuestHistory = () => {
 
   // Fungsi penentu gaya warna berdasarkan status reservasi
   const getStatusBadge = (status) => {
-    switch (status) {
-      case 'Confirmed':
+    const s = status ? status.toLowerCase() : '';
+    switch (s) {
+      case 'confirmed':
         return <span className="bg-emerald-50 text-emerald-600 border border-emerald-200 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 w-fit"><FiCheckCircle /> Confirmed</span>;
-      case 'Pending':
+      case 'pending':
         return <span className="bg-amber-50 text-amber-600 border border-amber-200 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 w-fit"><FiClock /> Pending</span>;
-      case 'Checked-in':
+      case 'checked_in':
+      case 'checked-in':
         return <span className="bg-blue-50 text-blue-600 border border-blue-200 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 w-fit"><FiMapPin /> In-House</span>;
-      case 'Completed':
+      case 'completed':
+      case 'checked_out':
+      case 'checked-out':
         return <span className="bg-gray-100 text-gray-600 border border-gray-200 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 w-fit"><FiCheckCircle /> Selesai</span>;
+      case 'canceled':
+      case 'cancelled':
+      case 'batal':
+        return <span className="bg-rose-50 text-rose-600 border border-rose-200 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 w-fit"><FiXCircle /> Dibatalkan</span>;
       default:
         return <span className="bg-gray-100 text-gray-600 border border-gray-200 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 w-fit">{status}</span>;
     }
+  };
+
+  // --- LOGIKA CANCEL ---
+  const handleCancel = (id) => {
+    Swal.fire({
+      title: 'Batalkan Pesanan?',
+      text: "Apakah Anda yakin ingin membatalkan pesanan ini? Tindakan ini tidak dapat dikembalikan.",
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#e11d48',
+      cancelButtonColor: '#94a3b8',
+      confirmButtonText: 'Ya, Batalkan!',
+      cancelButtonText: 'Kembali'
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          await api.post(`/reservations/${id}/cancel`);
+          Swal.fire({
+            icon: 'success',
+            title: 'Dibatalkan!',
+            text: 'Pesanan Anda telah berhasil dibatalkan.',
+            confirmButtonColor: '#0a2e1f'
+          });
+          fetchHistory(); // Refresh data tanpa loading full screen
+        } catch (error) {
+          Swal.fire('Gagal!', 'Terjadi kesalahan saat membatalkan.', 'error');
+        }
+      }
+    });
+  };
+
+  // --- LOGIKA RESCHEDULE ---
+  const handleReschedule = (reservation) => {
+    Swal.fire({
+      title: 'Ubah Jadwal Menginap',
+      html: `
+        <div class="flex flex-col gap-4 mt-4 text-left">
+          <div>
+            <label class="text-xs font-bold text-gray-500 uppercase">Check-In Baru</label>
+            <input type="date" id="new_check_in" class="w-full border-2 border-gray-200 rounded-xl p-3 mt-1 focus:border-[#c9a255] outline-none" min="${new Date().toISOString().split('T')[0]}" value="${reservation.check_in_date}">
+          </div>
+          <div>
+            <label class="text-xs font-bold text-gray-500 uppercase">Check-Out Baru</label>
+            <input type="date" id="new_check_out" class="w-full border-2 border-gray-200 rounded-xl p-3 mt-1 focus:border-[#c9a255] outline-none" min="${new Date().toISOString().split('T')[0]}" value="${reservation.check_out_date}">
+          </div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonColor: '#c9a255',
+      cancelButtonColor: '#94a3b8',
+      confirmButtonText: 'Simpan Perubahan',
+      cancelButtonText: 'Batal',
+      preConfirm: () => {
+        const checkIn = document.getElementById('new_check_in').value;
+        const checkOut = document.getElementById('new_check_out').value;
+        if (!checkIn || !checkOut || checkIn >= checkOut) {
+          Swal.showValidationMessage('Tanggal Check-out harus setelah Check-in!');
+          return false;
+        }
+        return { check_in_date: checkIn, check_out_date: checkOut };
+      }
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        try {
+          await api.post(`/reservations/${reservation.id}/reschedule`, result.value);
+          Swal.fire({
+            icon: 'success',
+            title: 'Berhasil!',
+            text: 'Jadwal menginap Anda telah diperbarui.',
+            confirmButtonColor: '#0a2e1f'
+          });
+          fetchHistory(); // Refresh data tanpa loading full screen
+        } catch (error) {
+          Swal.fire('Gagal!', 'Terjadi kesalahan saat mengubah jadwal.', 'error');
+        }
+      }
+    });
   };
 
   const openVoucher = (res) => {
@@ -146,47 +241,74 @@ const GuestHistory = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {reservations.map((res) => (
-              <div key={res.id} className="bg-white rounded-[1.5rem] p-6 shadow-sm hover:shadow-lg transition-shadow border border-gray-100 flex flex-col h-full group">
-                
-                <div className="flex justify-between items-start mb-4 pb-4 border-b border-gray-50">
-                  <div>
-                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">ID Pesanan: INV-{res.id}</span>
-                    <h3 className="text-lg font-black text-[#0a2e1f] font-ivy">{res.room?.name || 'Tipe Kamar'}</h3>
-                  </div>
-                  {getStatusBadge(res.status)}
-                </div>
+            {reservations.map((res) => {
+              // Cek status untuk memunculkan/menyembunyikan tombol Cancel & Reschedule
+              const resStatus = (res.status || '').toLowerCase();
+              const canModify = resStatus !== 'canceled' && resStatus !== 'cancelled' && resStatus !== 'batal' && resStatus !== 'completed' && resStatus !== 'selesai' && resStatus !== 'checked_out' && resStatus !== 'checked-out';
 
-                <div className="flex gap-4 mb-6 flex-1">
-                  <div className="bg-[#F8F5F0] p-3 rounded-xl flex-1 border border-gray-100">
-                    <div className="flex items-center gap-1.5 text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">
-                      <FiCalendar className="text-[#c9a255]" /> Check-in
+              return (
+                <div key={res.id} className="bg-white rounded-[1.5rem] p-6 shadow-sm hover:shadow-lg transition-shadow border border-gray-100 flex flex-col h-full group">
+                  
+                  <div className="flex justify-between items-start mb-4 pb-4 border-b border-gray-50">
+                    <div>
+                      <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">ID Pesanan: INV-{res.id}</span>
+                      <h3 className="text-lg font-black text-[#0a2e1f] font-ivy">{res.room?.name || 'Tipe Kamar'}</h3>
                     </div>
-                    <div className="font-bold text-sm text-[#0a2e1f]">{formatDateIndo(res.check_in_date)}</div>
+                    {getStatusBadge(res.status)}
                   </div>
-                  <div className="bg-[#F8F5F0] p-3 rounded-xl flex-1 border border-gray-100">
-                    <div className="flex items-center gap-1.5 text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">
-                      <FiCalendar className="text-[#c9a255]" /> Check-out
+
+                  <div className="flex gap-4 mb-6 flex-1">
+                    <div className="bg-[#F8F5F0] p-3 rounded-xl flex-1 border border-gray-100">
+                      <div className="flex items-center gap-1.5 text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">
+                        <FiCalendar className="text-[#c9a255]" /> Check-in
+                      </div>
+                      <div className="font-bold text-sm text-[#0a2e1f]">{formatDateIndo(res.check_in_date)}</div>
                     </div>
-                    <div className="font-bold text-sm text-[#0a2e1f]">{formatDateIndo(res.check_out_date)}</div>
+                    <div className="bg-[#F8F5F0] p-3 rounded-xl flex-1 border border-gray-100">
+                      <div className="flex items-center gap-1.5 text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">
+                        <FiCalendar className="text-[#c9a255]" /> Check-out
+                      </div>
+                      <div className="font-bold text-sm text-[#0a2e1f]">{formatDateIndo(res.check_out_date)}</div>
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex justify-between items-end mt-auto pt-4 border-t border-gray-50">
-                  <div>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-0.5">Total Harga</p>
-                    <p className="text-lg font-black text-[#0a2e1f]">{formatRp(res.total_price)}</p>
+                  {/* Bagian Harga & Tombol Aksi */}
+                  <div className="flex flex-col gap-3 mt-auto pt-4 border-t border-gray-50">
+                    <div className="flex justify-between items-end">
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-0.5">Total Harga</p>
+                        <p className="text-lg font-black text-[#0a2e1f]">{formatRp(res.total_price)}</p>
+                      </div>
+                      <button 
+                        onClick={() => openVoucher(res)}
+                        className="bg-[#0a2e1f]/5 text-[#0a2e1f] hover:bg-[#0a2e1f] hover:text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition-colors border border-gray-200 hover:border-[#0a2e1f]"
+                      >
+                        <FiFileText /> Tiket Digital
+                      </button>
+                    </div>
+
+                    {/* Tombol Cancel & Reschedule (Hanya muncul jika belum selesai/batal) */}
+                    {canModify && (
+                      <div className="flex gap-2 w-full pt-3 border-t border-gray-50/50">
+                        <button 
+                          onClick={() => handleReschedule(res)}
+                          className="flex-1 bg-blue-50 text-blue-600 hover:bg-blue-100 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2"
+                        >
+                          <FiClock /> Reschedule
+                        </button>
+                        <button 
+                          onClick={() => handleCancel(res.id)}
+                          className="flex-1 bg-rose-50 text-rose-600 hover:bg-rose-100 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2"
+                        >
+                          <FiXCircle /> Batalkan
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <button 
-                    onClick={() => openVoucher(res)}
-                    className="bg-[#0a2e1f]/5 text-[#0a2e1f] hover:bg-[#0a2e1f] hover:text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition-colors border border-gray-200 hover:border-[#0a2e1f]"
-                  >
-                    <FiFileText /> Tiket Digital
-                  </button>
-                </div>
 
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
